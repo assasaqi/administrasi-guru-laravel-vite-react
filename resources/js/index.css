@@ -1,0 +1,700 @@
+@import "tailwindcss";
+
+@theme {
+  --color-fern-50: #f3f9ed;
+  --color-fern-100: #e8f6dc;
+  --color-fern-200: #bce29f;
+  --color-fern-300: #86c65c;
+  --color-fern-400: #57a02b;
+  --color-fern-500: #386e1d;
+  --color-fern-600: #2e5b17;
+  --color-fern-700: #234512;
+  --color-fern-800: #1b360e;
+  --color-fern-900: #12240a;
+  --color-fern-950: #0b1706;
+}
+
+:root {
+  color-scheme: light;
+  accent-color: var(--primary);
+  scrollbar-color: #7e9a70 transparent;
+  --bg: #f1f7ea;
+  --surface: #ffffff;
+  --surface-muted: #f7fbf2;
+  --nav-active-bg: #d9efc5;
+  --nav-active-text: #12240a;
+  --nav-hover-bg: #e6f3da;
+  --text: #12240a;
+  --text-muted: #3d5233;
+  --border: #6f8862;
+  --border-subtle: #dcead2;
+  --primary: #386e1d;
+  --primary-hover: #234512;
+  --primary-text: #ffffff;
+  --danger: #b3261e;
+  --danger-bg: #fceeee;
+  --success: #386e1d;
+  --success-bg: #e8f6dc;
+  --overlay: rgb(11 23 6 / 0.55);
+  --shadow: 0 1px 3px rgba(18, 36, 10, 0.08), 0 4px 16px rgba(18, 36, 10, 0.05);
+}
+
+::selection {
+  background: #bce29f;
+  color: #12240a;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "Google Sans", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  text-align: start;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+/* Judul pendek seimbang, paragraf tidak menyisakan satu kata di baris akhir. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li {
+  text-wrap: pretty;
+}
+
+/* Teks panjang tanpa spasi (URL/kode) tidak melebarkan halaman. */
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+/* Target sentuh minimal: 24px untuk mouse, 44px untuk layar sentuh (WCAG 2.5.5).
+   Ditaruh di layer base agar kelas tinggi eksplisit (min-h-[...]) tetap menang. */
+:root {
+  --target-size: 24px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+@layer base {
+  :where(
+    button,
+    select,
+    textarea,
+    input:not([type="checkbox"], [type="radio"]),
+    [role="button"],
+    nav a,
+    label:has(input[type="checkbox"], input[type="radio"])
+  ) {
+    min-block-size: var(--target-size);
+    min-inline-size: var(--target-size);
+  }
+}
+
+/* Chip agenda kalender tetap ringkas walau target sentuh global 44px. */
+button.calendar-chip {
+  min-block-size: 20px;
+}
+
+/* Sel tanggal di mini-kalender tahunan: 30px cukup, spacing-nya rapat. */
+button.calendar-day {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+/* Fokus tidak tertutup header sticky. */
+html {
+  scroll-padding-top: 4.5rem;
+}
+
+input:not([type="range"]):user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+  /* Warna saja tidak cukup: pertebal border lewat box-shadow agar penanda
+     bentuk tidak mengubah ukuran kotak (tidak ada layout shift). */
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+input:not([type="range"]):user-valid,
+select:user-valid,
+textarea:user-valid {
+  border-color: var(--success);
+}
+
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.table-wrapper table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+/* Di layar sempit beri lebar minimum agar kolom tidak gepeng; wrapper tetap
+   yang scroll horizontal, bukan halaman. Tabel kosong tidak perlu dilebarkan. */
+@container (inline-size < 600px) {
+  .table-wrapper:not([data-empty]) table {
+    min-inline-size: 36rem;
+  }
+
+  /* Tabel kosong di ponsel: sembunyikan judul kolom, tampilkan pesan penuh. */
+  .table-wrapper[data-empty] thead {
+    display: none;
+  }
+}
+
+.table-wrapper thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+/* Scrollbar: hanya warna yang disesuaikan lewat `:root` (diwariskan tanpa
+   selektor global `*`), ukuran dibiarkan `auto` agar thumb tetap mudah digeser. */
+
+/* Sembunyikan secara visual, tetap terbaca pembaca layar (live region error, skip link). */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  border-radius: 0.75rem;
+  background: var(--primary);
+  color: var(--primary-text);
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow);
+  outline: 2px solid var(--surface);
+  outline-offset: 2px;
+}
+
+/* Input tanggal asli tetap ada untuk validasi native. Saat browser memfokuskan
+   input tak terlihat itu (mis. setelah submit gagal), tampilkan cincin fokus
+   pada tombol pemicu agar fokus tetap terlihat. */
+.date-picker-native:focus + button {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Status invalid dari input tak terlihat diteruskan ke tombol yang terlihat. */
+.date-picker-native:user-invalid + button {
+  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* Cegah scroll halaman di belakang <dialog> modal ikut bergerak
+   (tanpa mengunci body dengan overflow hidden / position fixed). */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Kontrol segmen (pilihan tampilan/status) yang dipakai di semua halaman. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.segmented > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-block-size: 42px;
+  border: 0;
+  border-radius: 0.75rem;
+  padding-inline: 1rem;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.segmented > button:hover {
+  background: var(--nav-hover-bg);
+}
+
+.segmented > button[aria-pressed="true"],
+.segmented > button[aria-selected="true"] {
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  font-weight: 600;
+}
+
+/* Varian tab segmen yang selalu satu baris; digeser horizontal bila
+   ruang tidak cukup (mis. di ponsel) tanpa membuat halaman melebar. */
+.segmented-nowrap {
+  display: flex;
+  flex-wrap: nowrap;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.segmented-nowrap::-webkit-scrollbar {
+  display: none;
+}
+
+.segmented-nowrap > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* Pil tunggal (tab halaman, filter kategori) dengan bentuk yang seragam. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding-block: 0.5rem;
+  padding-inline: 0.875rem;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  font-weight: 600;
+}
+
+.chip:not([aria-pressed="true"]):hover {
+  background: var(--nav-hover-bg);
+}
+
+/* Sistem tombol fungsi di ponsel: tombol aksi memakai kotak 44px dengan
+   sudut 12px agar sejajar dengan pilihan filter dan tab. */
+@media (max-width: 639px) {
+  .btn-add {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    block-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 0;
+    padding-block: 0;
+    justify-content: center;
+    border-radius: 12px;
+  }
+
+  /* Tombol fungsi sekunder yang hanya menampilkan ikon di ponsel.
+     Ukuran dan sudutnya sama dengan tombol Tambah dan pilihan filter. */
+  .btn-action-icon {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    block-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 0;
+    padding-block: 0;
+    justify-content: center;
+    border-radius: 12px;
+  }
+
+  /* Tombol fungsi berlabel tetap terbaca, dengan tinggi dan sudut seragam. */
+  .btn-action {
+    min-block-size: 44px;
+    border-radius: 12px;
+  }
+
+  .btn-add > svg,
+  .btn-action-icon > svg {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  /* Tipografi ponsel: teks menengah diperkecil sedikit agar halaman lebih
+     ringkas. Nilai px (label kartu 9px, tabel 9-10px) tidak ikut berubah,
+     dan kontrol form tetap minimal 1rem (16px) agar iOS tidak auto-zoom. */
+  .text-sm:not(input, select, textarea) {
+    font-size: 0.8125rem; /* 13px */
+  }
+
+  input,
+  select:not(.filter-select):not(.select-tahun-semester),
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+
+  .text-base {
+    font-size: 0.9375rem; /* 15px */
+  }
+
+  .text-lg {
+    font-size: 1.0625rem; /* 17px */
+  }
+
+  .text-xl {
+    font-size: 1.125rem; /* 18px */
+  }
+
+  /* Tombol segmen (tab tampilan) tidak memakai kelas .text-sm. */
+  .segmented > button {
+    font-size: 0.8125rem; /* 13px */
+    min-block-size: 44px;
+  }
+
+  /* Tab Wali Kelas dipadatkan agar keempatnya muat dalam satu baris. */
+  .segmented-nowrap {
+    gap: 0.375rem;
+  }
+
+  .segmented-nowrap > button {
+    padding-inline: 0.5rem;
+    font-size: 0.75rem; /* 12px */
+  }
+}
+
+/* Select filter ringkas untuk toolbar halaman. */
+.filter-select {
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  padding-block: 0.5rem;
+  padding-inline: 0.875rem;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+
+/* Tahun pelajaran & semester sengaja lebih kecil dari filter lainnya. */
+.select-tahun-semester {
+  font-size: 0.6875rem; /* 11px */
+  font-weight: 400;
+}
+
+/* Dropdown kustom (Chromium 135+): panel list mengikuti tema aplikasi,
+   bukan popup abu-abu bawaan OS. Browser lain tetap memakai dropdown native. */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    cursor: pointer;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  select::picker-icon {
+    content: "";
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    margin-inline-start: auto;
+    border-right: 1.75px solid var(--text-muted);
+    border-bottom: 1.75px solid var(--text-muted);
+    transform: translateY(-1.5px) rotate(45deg);
+    transition: transform 0.15s ease;
+  }
+
+  select:open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+
+  select::picker(select) {
+    margin-block-start: 6px;
+    padding: 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow:
+      0 12px 32px rgba(18, 36, 10, 0.16),
+      0 2px 8px rgba(18, 36, 10, 0.06);
+    max-block-size: min(320px, 60dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    font-size: 0.875rem;
+    text-align: left;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  select option:hover {
+    background: var(--nav-hover-bg);
+    color: var(--text);
+  }
+
+  select option:checked {
+    background: var(--nav-active-bg);
+    color: var(--nav-active-text);
+    font-weight: 600;
+  }
+
+  select option::checkmark {
+    content: "\2713";
+    order: 2;
+    margin-inline-start: auto;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--primary);
+  }
+}
+
+/* Elemen yang hanya muncul saat dicetak (mis. kop & tanda tangan dokumen). */
+.print-only {
+  display: none;
+}
+
+/* Matriks Program Semester: banyak kolom pekan, jadi dirapatkan saat dicetak
+   (halaman memakai orientasi landscape lewat komponen ProgramModules). */
+@media print {
+  .program-matrix {
+    width: 100% !important;
+    min-inline-size: 0 !important;
+    table-layout: fixed;
+    font-size: 6.5px;
+  }
+
+  .program-matrix th,
+  .program-matrix td {
+    padding: 1px 1.5px;
+  }
+
+  /* Rubrik KKTP: banyak kolom, dirapatkan agar tetap satu halaman landscape. */
+  .perangkat-matrix {
+    width: 100% !important;
+    min-inline-size: 0 !important;
+    table-layout: fixed;
+    font-size: 6.5px;
+  }
+
+  .perangkat-matrix th,
+  .perangkat-matrix td {
+    padding: 1px 2px;
+  }
+
+  .atp-table {
+    font-size: 8px;
+  }
+
+  .table-wrapper {
+    overflow: visible !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 15mm 18mm 18mm 20mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  main {
+    padding: 0 !important;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  tr,
+  img,
+  .print-kop,
+  .print-signature,
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  table {
+    border-collapse: collapse !important;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tfoot {
+    display: table-footer-group;
+  }
+  .print-only table:not(.program-matrix):not(.perangkat-matrix) th,
+  .print-only table:not(.program-matrix):not(.perangkat-matrix) td,
+  .print-doc-table th,
+  .print-doc-table td {
+    border: 1px solid #000000 !important;
+    padding: 4pt 6pt !important;
+    font-size: 9.5pt !important;
+    line-height: 1.35 !important;
+    color: #000000 !important;
+  }
+  .print-only table thead th,
+  .print-doc-table thead th {
+    background-color: #f3f4f6 !important;
+    font-weight: 700 !important;
+  }
+}
+
+/* Dialog (native <dialog>): animasi masuk/keluar dari top layer. */
+dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(6px) scale(0.97);
+    }
+  }
+}
+
+dialog::backdrop {
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]::backdrop {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/*
+ * Drawer navigasi mobile: muncul memudar sambil bergeser sedikit dari kiri.
+ * Dipakai <dialog id="app-navigation-drawer"> di router.tsx.
+ */
+dialog.app-drawer-left {
+  margin: 0 auto 0 0;
+  opacity: 0;
+  transform: translateX(-24px);
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.app-drawer-left[open] {
+  opacity: 1;
+  transform: translateX(0);
+  will-change: opacity, transform;
+
+  @starting-style {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+/* Popover menu akun: pakai CSS Anchor Positioning saat didukung, dengan
+   fallback posisi tetap di sudut kanan atas header untuk browser lain. */
+@supports (position-area: block-end) {
+  #account-menu[popover] {
+    inset: auto;
+    margin: 0;
+    margin-block-start: 0.5rem;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  #account-menu[popover] {
+    position: fixed;
+    inset: 4.25rem 0.75rem auto auto;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+
+  dialog.app-drawer-left,
+  dialog.app-drawer-left[open] {
+    opacity: 1;
+    transform: none;
+
+    @starting-style {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+

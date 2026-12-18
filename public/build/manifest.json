@@ -1,0 +1,62 @@
+{
+  "_EyeSlash.es-Cpd-LtL7.js": {
+    "file": "assets/EyeSlash.es-Cpd-LtL7.js",
+    "name": "EyeSlash.es",
+    "imports": [
+      "resources/js/main.tsx"
+    ]
+  },
+  "_csv-Im_NOV_0.js": {
+    "file": "assets/csv-Im_NOV_0.js",
+    "name": "csv",
+    "imports": [
+      "resources/js/main.tsx"
+    ]
+  },
+  "resources/js/main.tsx": {
+    "file": "assets/main-DqE7srAF.js",
+    "name": "main",
+    "src": "resources/js/main.tsx",
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/routes/LoginPage.tsx",
+      "resources/js/routes/GuruWorkspace.tsx",
+      "resources/js/routes/AdminWorkspace.tsx"
+    ],
+    "css": [
+      "assets/main-C3gvjyaa.css"
+    ]
+  },
+  "resources/js/routes/AdminWorkspace.tsx": {
+    "file": "assets/AdminWorkspace-B4p6h4zv.js",
+    "name": "AdminWorkspace",
+    "src": "resources/js/routes/AdminWorkspace.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/main.tsx",
+      "_csv-Im_NOV_0.js",
+      "_EyeSlash.es-Cpd-LtL7.js"
+    ]
+  },
+  "resources/js/routes/GuruWorkspace.tsx": {
+    "file": "assets/GuruWorkspace-DQigddE0.js",
+    "name": "GuruWorkspace",
+    "src": "resources/js/routes/GuruWorkspace.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/main.tsx",
+      "_csv-Im_NOV_0.js",
+      "_EyeSlash.es-Cpd-LtL7.js"
+    ]
+  },
+  "resources/js/routes/LoginPage.tsx": {
+    "file": "assets/LoginPage-CZPNUyYv.js",
+    "name": "LoginPage",
+    "src": "resources/js/routes/LoginPage.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/main.tsx",
+      "_EyeSlash.es-Cpd-LtL7.js"
+    ]
+  }
+}

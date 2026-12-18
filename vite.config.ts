@@ -1,0 +1,28 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { fileURLToPath, URL } from 'node:url';
+import { defineConfig } from 'vite';
+import laravel from 'laravel-vite-plugin';
+
+export default defineConfig({
+  plugins: [
+    laravel({
+      input: ['resources/js/main.tsx'],
+      refresh: true,
+    }),
+    react(),
+    tailwindcss(),
+  ],
+  resolve: {
+    alias: {
+      '@madrasah/shared': fileURLToPath(new URL('./resources/js/lib/shared.ts', import.meta.url)),
+    },
+  },
+  server: {
+    port: 5173,
+    watch: {
+      // `release` berisi ZIP besar; menontonnya membuat Vite crash EBUSY saat file ditulis.
+      ignored: ['**/storage/framework/views/**', '**/release/**'],
+    },
+  },
+});
