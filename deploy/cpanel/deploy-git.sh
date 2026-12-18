@@ -15,7 +15,7 @@ PUBLIC_HTML="${PUBLIC_HTML:-}"
 cd "$APP_DIR"
 
 echo ">> Menarik update dari Git..."
-git pull --ff-only
+git pull --ff-only origin main
 
 echo ">> Membersihkan penanda dev dan cache Laravel..."
 rm -f public/hot
