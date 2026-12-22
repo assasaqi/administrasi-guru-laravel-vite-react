@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Api;
+use App\Support\PeriodeAktif;
+use App\Support\RichText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,16 @@ class JurnalController extends Controller
 
         $baseQuery = DB::table('jurnal_kbm')
             ->when(! $showAll, fn ($q) => $q->where('user_id', $user->id));
+
+        $periode = PeriodeAktif::current();
+        $reqTahun = trim((string) $request->query('tahunPelajaran', ''));
+        $reqSemester = trim((string) $request->query('semester', ''));
+        $tahun = $reqTahun !== '' ? $reqTahun : $periode['tahun'];
+        $semester = $reqSemester !== '' ? PeriodeAktif::normalizeSemester($reqSemester) : $periode['semester'];
+        $range = PeriodeAktif::dateRange($tahun, $semester);
+        if ($range) {
+            $baseQuery->whereBetween('tanggal', [$range['start'], $range['end']]);
+        }
 
         $total = (clone $baseQuery)->count();
         $rows = $baseQuery
@@ -58,7 +70,7 @@ class JurnalController extends Controller
             'mapel' => $data['mapel'] ?? '',
             'kelas' => $data['kelas'],
             'jam_ke' => implode(', ', $data['jamKe']),
-            'tujuan_pembelajaran' => $data['tujuanPembelajaran'],
+            'tujuan_pembelajaran' => RichText::sanitize($data['tujuanPembelajaran'], 10000),
             'bahan_ajar' => implode(', ', $bahan),
             'lkpd' => $data['lkpd'] ?? '',
             'tautan' => $data['tautan'] ?? '',
@@ -106,7 +118,7 @@ class JurnalController extends Controller
                 'mapel' => ($data['mapel'] ?? '') ?: ($user->isAdmin() ? '-' : ($user->mapel ?: '-')),
                 'kelas' => $data['kelas'],
                 'jam_ke' => implode(', ', $data['jamKe']),
-                'tujuan_pembelajaran' => $data['tujuanPembelajaran'],
+                'tujuan_pembelajaran' => RichText::sanitize($data['tujuanPembelajaran'], 10000),
                 'bahan_ajar' => implode(', ', $bahan),
                 'lkpd' => $data['lkpd'] ?? '',
                 'tautan' => $data['tautan'] ?? '',

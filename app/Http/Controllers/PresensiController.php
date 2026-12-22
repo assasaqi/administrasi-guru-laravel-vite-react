@@ -16,6 +16,17 @@ class PresensiController extends Controller
         $pg = Api::pagination($request);
 
         $baseQuery = DB::table('presensi_siswa')->where('user_id', $user->id);
+
+        $periode = PeriodeAktif::current();
+        $reqTahun = trim((string) $request->query('tahunPelajaran', ''));
+        $reqSemester = trim((string) $request->query('semester', ''));
+        $tahun = $reqTahun !== '' ? $reqTahun : $periode['tahun'];
+        $semester = $reqSemester !== '' ? PeriodeAktif::normalizeSemester($reqSemester) : $periode['semester'];
+        $range = PeriodeAktif::dateRange($tahun, $semester);
+        if ($range) {
+            $baseQuery->whereBetween('tanggal', [$range['start'], $range['end']]);
+        }
+
         $total = (clone $baseQuery)->count();
 
         $rows = $baseQuery
@@ -240,14 +251,14 @@ class PresensiController extends Controller
     private function validated(Request $request): array
     {
         return $request->validate([
-            'tanggal' => ['required', 'string'],
-            'kelas' => ['required', 'string'],
-            'jamKe' => ['required', 'string'],
-            'entries' => ['required', 'array', 'min:1'],
-            'entries.*.nis' => ['nullable', 'string'],
-            'entries.*.nama' => ['required', 'string'],
+            'tanggal' => ['required', 'string', 'max:20'],
+            'kelas' => ['required', 'string', 'max:50'],
+            'jamKe' => ['required', 'string', 'max:80'],
+            'entries' => ['required', 'array', 'min:1', 'max:200'],
+            'entries.*.nis' => ['nullable', 'string', 'max:40'],
+            'entries.*.nama' => ['required', 'string', 'max:150'],
             'entries.*.status' => ['required', 'in:H,S,I,A'],
-            'entries.*.catatan' => ['nullable', 'string'],
+            'entries.*.catatan' => ['nullable', 'string', 'max:255'],
         ], [
             'tanggal.required' => 'Tanggal wajib diisi.',
             'kelas.required' => 'Kelas wajib dipilih.',

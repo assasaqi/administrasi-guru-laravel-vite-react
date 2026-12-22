@@ -5,7 +5,7 @@ import {
   type UserSession,
 } from '@madrasah/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 
 const FALLBACK_TAHUN_PELAJARAN = TAHUN_PELAJARAN_OPTIONS[1] ?? '2026/2027';
@@ -29,7 +29,8 @@ export function useLembagaProfil() {
   const query = useQuery({
     queryKey: ['lembaga', 'profil'],
     queryFn: () => api.getPublicLembagaProfil(),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchOnMount: 'always',
   });
 
   const profil = query.data?.profil;
@@ -51,16 +52,50 @@ export function useLembagaProfil() {
 }
 
 /**
- * Opsi mapel & kelas dari Jadwal Mengajar guru pada periode aktif.
- * Menjadi sumber filter mapel/kelas di menu Perangkat Pembelajaran agar
- * tidak memakai daftar mapel statis atau default kelas dari master sekolah.
+ * State filter Tahun Pelajaran & Semester yang seragam untuk seluruh menu
+ * (Perencanaan, Pelaksanaan, dan Penilaian).
  */
-export function useJadwalGuru(user?: UserSession | null) {
+export function usePeriodeFilter() {
+  const { profil, isLoaded, tahunPelajaranAktif, semesterAktif, tahunOptions } = useLembagaProfil();
+  const [tahun, setTahun] = useState(tahunPelajaranAktif);
+  const [semester, setSemester] = useState<'Ganjil' | 'Genap'>(semesterAktif);
+
+  useEffect(() => setTahun(tahunPelajaranAktif), [tahunPelajaranAktif]);
+  useEffect(() => setSemester(semesterAktif), [semesterAktif]);
+
+  return {
+    profil,
+    isLoaded,
+    tahun,
+    setTahun,
+    semester,
+    setSemester,
+    tahunOptions,
+    tahunPelajaranAktif,
+    semesterAktif,
+  };
+}
+
+/**
+ * Opsi mapel & kelas dari Jadwal Mengajar guru sesuai periode yang diatur admin
+ * (atau periode yang sedang dipilih pada filter).
+ */
+export function useJadwalGuru(
+  user?: UserSession | null,
+  periode?: { tahunPelajaran?: string; semester?: string; enabled?: boolean },
+) {
+  const tahun = periode?.tahunPelajaran;
+  const semester = periode?.semester;
+  const isEnabled = Boolean(user) && (periode?.enabled ?? true);
+
   const query = useQuery({
-    queryKey: ['jadwal'],
-    queryFn: () => api.listJadwal(),
-    enabled: Boolean(user),
-    staleTime: 5 * 60 * 1000,
+    queryKey: tahun || semester ? ['jadwal', tahun ?? '', semester ?? ''] : ['jadwal'],
+    queryFn: () =>
+      tahun || semester
+        ? api.listJadwal({ tahunPelajaran: tahun, semester })
+        : api.listJadwal(),
+    enabled: isEnabled,
+    staleTime: 60 * 1000,
   });
 
   const items = useMemo<JadwalItem[]>(() => {
@@ -71,6 +106,15 @@ export function useJadwalGuru(user?: UserSession | null) {
       return mapel !== '' && mapel !== '-' && kelas !== '';
     });
   }, [query.data?.items]);
+
+  const allKelasOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items) {
+      const k = item.kelas.trim();
+      if (k) set.add(k);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [items]);
 
   const mapelOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -117,6 +161,7 @@ export function useJadwalGuru(user?: UserSession | null) {
   return {
     items,
     mapelOptions,
+    allKelasOptions,
     kelasOptionsFor,
     defaultMapelFor,
     isLoading: query.isLoading,

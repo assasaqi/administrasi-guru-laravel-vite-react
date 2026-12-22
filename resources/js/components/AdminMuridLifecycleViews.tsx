@@ -1459,37 +1459,7 @@ export function MuridAlumniView() {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setReactivateTarget(row.original);
-                setReactivateKelas(row.original.kelas || kelasChoices[0] || '');
-                setReactivateNote('Diaktifkan kembali dari data alumni/mutasi');
-              }}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-[var(--primary)] px-2.5 text-xs font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
-            >
-              <ArrowCounterClockwise size={13} aria-hidden="true" />
-              <span>Aktifkan</span>
-            </button>
-            <button
-              type="button"
-              disabled={delMut.isPending}
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus permanen data alumni/mutasi?',
-                  description: `Data "${row.original.nama}" akan dihapus permanen dari database.`,
-                });
-                if (yakin) {
-                  delMut.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus ${row.original.nama}`}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              <Trash size={14} aria-hidden="true" />
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -1499,9 +1469,9 @@ export function MuridAlumniView() {
   return (
     <div className="space-y-5">
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
           <h1 className="text-[13px] font-medium">Data Alumni & Mutasi Siswa</h1>
-          <label htmlFor="filter-status-alumni" className="flex items-center gap-2 text-xs">
+          <label htmlFor="filter-status-alumni" className="flex items-center gap-2 text-xs max-sm:justify-center">
             <span className="font-medium text-[var(--text-muted)]">Tampilkan:</span>
             <select
               id="filter-status-alumni"

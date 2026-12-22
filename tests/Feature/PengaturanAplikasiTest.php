@@ -72,6 +72,7 @@ class PengaturanAplikasiTest extends TestCase
                     'recaptchaAktif' => false,
                     'recaptchaSiteKey' => '',
                     'recaptchaSecretKey' => '',
+                    'recaptchaSecretConfigured' => false,
                 ],
             ]);
     }
@@ -106,14 +107,31 @@ class PengaturanAplikasiTest extends TestCase
                     'fiturMobile' => true,
                     'recaptchaAktif' => true,
                     'recaptchaSiteKey' => 'site-key-123',
-                    'recaptchaSecretKey' => 'secret-key-456',
+                    'recaptchaSecretKey' => '',
+                    'recaptchaSecretConfigured' => true,
                 ],
             ]);
 
-        // Identitas madrasah tidak ikut berubah saat pengaturan aplikasi disimpan.
+        // Secret key tersimpan terenkripsi di database dan tidak pernah dibocorkan mentah ke API.
         $row = DB::table('lembaga_profil')->where('id', 1)->first();
+        $this->assertNotSame('secret-key-456', $row->recaptcha_secret_key);
+        $this->assertStringStartsWith('v1:', (string) $row->recaptcha_secret_key);
         $this->assertSame('MTs NW Pendem', $row->nama_madrasah);
         $this->assertSame('Drs. Kepala Madrasah', $row->kepala_madrasah);
+
+        // Simpan ulang pengaturan tanpa mengirim ulang secret key harus tetap mempertahankan secret yang ada.
+        $this->actingAs($admin)
+            ->putJson('/api/admin/pengaturan', [
+                'tahunPelajaranAktif' => '2027/2028',
+                'sistemPenilaian' => 'kredit',
+                'semesterAktif' => 'Genap',
+                'fiturMobile' => true,
+                'recaptchaAktif' => true,
+                'recaptchaSiteKey' => 'site-key-123',
+                'recaptchaSecretKey' => '',
+            ])
+            ->assertOk();
+        $this->assertSame($row->recaptcha_secret_key, DB::table('lembaga_profil')->where('id', 1)->value('recaptcha_secret_key'));
 
         // Tahun pelajaran & semester aktif yang sama dipakai profil madrasah.
         $this->actingAs($admin)

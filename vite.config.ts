@@ -19,7 +19,8 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    host: '127.0.0.1',
+    port: 5174,
     watch: {
       // `release` berisi ZIP besar; menontonnya membuat Vite crash EBUSY saat file ditulis.
       ignored: ['**/storage/framework/views/**', '**/release/**'],

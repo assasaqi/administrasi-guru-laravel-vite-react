@@ -19,6 +19,19 @@ export function todayIndo(): string {
 }
 
 /**
+ * Ekstrak nama kota/kabupaten singkat dari alamat madrasah agar baris tanggal
+ * pengesahan mengikuti tata naskah dinas ("<Kota>, <Tanggal>").
+ */
+export function formatSignatureDate(alamat?: string, explicitDate?: string): string {
+  if (explicitDate) return explicitDate;
+  const dateText = todayIndo();
+  if (!alamat) return dateText;
+  const match = alamat.match(/\b(?:Kab(?:upaten)?\.?|Kota)\s+([A-Za-z\s]{2,28}?)(?:,|\.|;|\d|$)/i);
+  if (match?.[1]) return `${match[1].trim()}, ${dateText}`;
+  return dateText;
+}
+
+/**
  * State bersama halaman perangkat: filter identitas, daftar dokumen yang
  * tersimpan, serta mutasi simpan/hapus untuk jenis dokumen tertentu.
  */
@@ -134,17 +147,33 @@ export function usePerangkatBase(jenis: PerangkatJenis, user: UserSession) {
 
 export type PerangkatBase = ReturnType<typeof usePerangkatBase>;
 
-export function PerangkatFilters({ base }: { base: PerangkatBase }) {
+/**
+ * Pilihan filter Tahun Pelajaran & Semester standar yang dipakai bersama
+ * di menu Perencanaan, Pelaksanaan, dan Penilaian.
+ */
+export function PeriodeFilterSelects({
+  tahun,
+  onTahunChange,
+  tahunOptions,
+  semester,
+  onSemesterChange,
+}: {
+  tahun: string;
+  onTahunChange: (tahun: string) => void;
+  tahunOptions: string[];
+  semester: 'Ganjil' | 'Genap';
+  onSemesterChange: (semester: 'Ganjil' | 'Genap') => void;
+}) {
   return (
-    <div className="no-print flex flex-wrap items-center gap-2 max-sm:w-full">
+    <>
       <select
         aria-label="Tahun Pelajaran"
         title="Tahun Pelajaran"
-        value={base.tahun}
-        onChange={(e) => base.setTahun(e.target.value)}
+        value={tahun}
+        onChange={(e) => onTahunChange(e.target.value)}
         className="filter-select select-tahun-semester min-h-[44px]"
       >
-        {withCurrentOption(base.tahunOptions, base.tahun).map((option) => (
+        {withCurrentOption(tahunOptions, tahun).map((option) => (
           <option key={option} value={option}>
             {option}
           </option>
@@ -154,13 +183,27 @@ export function PerangkatFilters({ base }: { base: PerangkatBase }) {
       <select
         aria-label="Semester"
         title="Semester"
-        value={base.semester}
-        onChange={(e) => base.setSemester(e.target.value as 'Ganjil' | 'Genap')}
+        value={semester}
+        onChange={(e) => onSemesterChange(e.target.value as 'Ganjil' | 'Genap')}
         className="filter-select select-tahun-semester min-h-[44px]"
       >
         <option value="Ganjil">Ganjil (Jul–Des)</option>
         <option value="Genap">Genap (Jan–Jun)</option>
       </select>
+    </>
+  );
+}
+
+export function PerangkatFilters({ base }: { base: PerangkatBase }) {
+  return (
+    <div className="no-print filter-row-scroll max-sm:mx-auto">
+      <PeriodeFilterSelects
+        tahun={base.tahun}
+        onTahunChange={base.setTahun}
+        tahunOptions={base.tahunOptions}
+        semester={base.semester}
+        onSemesterChange={base.setSemester}
+      />
 
       <select
         aria-label="Mata Pelajaran"
@@ -221,7 +264,16 @@ export function PerangkatFilters({ base }: { base: PerangkatBase }) {
 }
 
 export function PerangkatIdentity({ base }: { base: PerangkatBase }) {
-  const rows = [
+  const rows: [string, string][] = [
+    ['Satuan Pendidikan', base.profil?.namaMadrasah || '-'],
+    ['Nama Guru', base.user.nama],
+    ['Mata Pelajaran', base.mapel || '-'],
+    ['Kelas / Fase', `${base.kelas || '-'} / Fase D`],
+    ['Tahun Pelajaran', base.tahun],
+    ['Semester', base.semester],
+  ];
+
+  const screenRows = [
     ['Madrasah', base.profil?.namaMadrasah || '-'],
     ['Guru', base.user.nama],
     ['Mata Pelajaran', base.mapel || '-'],
@@ -232,18 +284,31 @@ export function PerangkatIdentity({ base }: { base: PerangkatBase }) {
   ];
 
   return (
-    <div className="mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4 print:mb-2 print:rounded-none print:border-0 print:bg-transparent print:p-0">
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4 lg:grid-cols-7">
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-              {label}
-            </dt>
-            <dd className="font-medium text-[var(--text)]">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <>
+      <div className="no-print mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-2.5 text-xs sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
+          {screenRows.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                {label}
+              </dt>
+              <dd className="font-medium text-[var(--text)]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="print-only doc-identity-box">
+        <div className="doc-identity-grid">
+          {rows.map(([label, value]) => (
+            <div key={label} className="doc-identity-row">
+              <span className="doc-identity-label">{label}</span>
+              <span className="doc-identity-colon">:</span>
+              <span className="doc-identity-value">{value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -332,7 +397,7 @@ export function PrintSignature({
           <p className="mt-0.5">NIP. {profil?.nipKepala || '..............................'}</p>
         </div>
         <div className="text-center">
-          <p>{dateLabel || todayIndo()}</p>
+          <p>{formatSignatureDate(profil?.alamat, dateLabel)}</p>
           <p>{signerLabel}</p>
           <div className="h-16" />
           <p className="font-bold underline underline-offset-2">

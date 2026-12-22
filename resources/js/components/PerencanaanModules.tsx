@@ -18,6 +18,7 @@ import {
   CaretDown,
   Check,
   CircleNotch,
+  Eye,
   Link as LinkIcon,
   MagnifyingGlass,
   PencilSimple,
@@ -31,14 +32,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
-import { useKelasOptions, useLembagaProfil, withCurrentOption } from '../lib/useLembagaData';
+import { extractPlainText } from '../lib/docTextFormat';
+import { useKelasOptions, useLembagaProfil, usePeriodeFilter, withCurrentOption } from '../lib/useLembagaData';
 import { useQueryTab } from '../lib/useQueryTab';
 import { useConfirm } from './ConfirmDialog';
 import { DataTable } from './DataTable';
 import { DatePickerInput } from './DatePickerInput';
+import { DocPreviewModal } from './DocPreviewModal';
+import { RichDocContent, RichTextField } from './DocRichEditor';
 import { FileUploadField } from './FileUploadField';
 import { ModalDialog } from './ModalDialog';
-import { PrintKop, PrintSignature } from './PerangkatShared';
+import { DocIdentity } from './PelaksanaanShared';
+import { PeriodeFilterSelects, PrintKop, PrintSignature } from './PerangkatShared';
 import { TableRowActions } from './TableRowActions';
 import { PenilaianDocument, PenilaianListDocument } from './PenilaianShared';
 
@@ -208,6 +213,7 @@ export function KalenderView({
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewItem, setPreviewItem] = useState<KalenderItem | null>(null);
   const [form, setForm] = useState({
     tanggalMulai: todayStr,
     tanggalSelesai: todayStr,
@@ -342,34 +348,40 @@ export function KalenderView({
       {
         id: 'tanggal',
         header: 'Tanggal',
+        meta: { printWidth: '13%' },
         accessorFn: (r) => formatRange(r.tanggalMulai, r.tanggalSelesai),
         cell: ({ getValue }) => (
           <span className="whitespace-nowrap text-xs">{String(getValue() ?? '-')}</span>
         ),
       },
-      { accessorKey: 'judul', header: 'Judul Kegiatan' },
-      { accessorKey: 'kategori', header: 'Kategori' },
+      { accessorKey: 'judul', header: 'Judul Kegiatan', meta: { printWidth: '26%' } },
+      { accessorKey: 'kategori', header: 'Kategori', meta: { printWidth: '13%' } },
       {
         accessorKey: 'keterangan',
         header: 'Keterangan',
+        meta: { printWidth: '48%' },
         cell: ({ row }) => (
           <div className="max-w-xs line-clamp-2 text-xs" title={row.original.keterangan || undefined}>
             {row.original.keterangan || '-'}
           </div>
         ),
       },
-      ...(canManage
-        ? [
-            {
-              id: 'aksi',
-              header: 'Aksi',
-              enableSorting: false,
-              meta: { printHidden: true },
-              cell: ({ row }: { row: { original: KalenderItem } }) =>
-                row.original.bisaEdit ? (
-                <TableRowActions
-                  label={`Aksi agenda ${row.original.judul}`}
-                  actions={[
+      {
+        id: 'aksi',
+        header: 'Aksi',
+        enableSorting: false,
+        meta: { printHidden: true },
+        cell: ({ row }: { row: { original: KalenderItem } }) => (
+          <TableRowActions
+            label={`Aksi agenda ${row.original.judul}`}
+            actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewItem(row.original),
+              },
+              ...(canManage && row.original.bisaEdit
+                ? [
                     {
                       label: 'Edit',
                       icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -395,46 +407,12 @@ export function KalenderView({
                         }
                       },
                     },
-                  ]}
-                >
-                  <button
-                    type="button"
-                    onClick={() => openEdit(row.original)}
-                    aria-label={`Edit agenda ${row.original.judul}`}
-                    title="Edit agenda"
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-                  >
-                    <PencilSimple size={14} />
-                    <span>Edit</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const yakin = await confirm({
-                        title: 'Hapus agenda?',
-                        description: `Agenda "${row.original.judul}" akan dihapus dari kalender pendidikan.`,
-                      });
-                      if (yakin) {
-                        delMut.mutate(row.original.id);
-                      }
-                    }}
-                    aria-label={`Hapus agenda ${row.original.judul}`}
-                    title="Hapus agenda"
-                    disabled={delMut.isPending}
-                    className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-                  >
-                    {delMut.isPending && delMut.variables === row.original.id ? (
-                      <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Trash size={14} aria-hidden="true" />
-                    )}
-                    <span>Hapus</span>
-                  </button>
-                </TableRowActions>
-              ) : null,
-            },
-          ]
-        : []),
+                  ]
+                : []),
+            ]}
+          />
+        ),
+      },
     ],
     [delMut, canManage],
   );
@@ -581,7 +559,7 @@ export function KalenderView({
     <div className="kalender-print space-y-6 print:space-y-1.5">
       <style>{`
         @media print {
-          @page { size: 330mm 215mm; margin: 8mm 10mm; }
+          @page { size: A4 landscape; margin: 8mm 10mm; }
           .kalender-print .print-kop { margin-bottom: 4px; }
           .kalender-print .print-kop > div { padding-bottom: 4px; }
           .kalender-print .print-kop h2 { margin-top: 4px; font-size: 10.5pt; }
@@ -591,20 +569,9 @@ export function KalenderView({
             grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 6px;
           }
+          .kalender-print .kalender-sem-block { break-inside: avoid; page-break-inside: avoid; }
           .kalender-print .print-signature { margin-top: 6px; font-size: 9.5pt; }
           .kalender-print .print-signature .h-16 { height: 34px; }
-          .kalender-print .table-wrapper table th,
-          .kalender-print .table-wrapper table td {
-            border: 1px solid #000000 !important;
-            padding: 3pt 5pt !important;
-            font-size: 9pt !important;
-            line-height: 1.3 !important;
-            color: #000000 !important;
-          }
-          .kalender-print .table-wrapper table thead th {
-            background-color: #f3f4f6 !important;
-            font-weight: 700 !important;
-          }
         }
       `}</style>
       <div className="no-print">
@@ -628,8 +595,8 @@ export function KalenderView({
         ))}
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-center">
           <div
             role="group"
             aria-label="Pilih tampilan kalender"
@@ -637,7 +604,7 @@ export function KalenderView({
           >
             {tabButtons}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="filter-row-scroll max-sm:mx-auto">
           <select
             aria-label="Tahun pelajaran"
             value={filterTp}
@@ -661,14 +628,14 @@ export function KalenderView({
           </select>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={() => window.print()}
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Cetak</span>
+            <span>Cetak</span>
           </button>
           {canManage ? (
             <button
@@ -677,7 +644,7 @@ export function KalenderView({
               className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
               <Plus size={16} weight="bold" />
-              <span className="max-sm:sr-only">Tambah Agenda</span>
+              <span>Tambah Agenda</span>
             </button>
           ) : null}
         </div>
@@ -728,7 +695,7 @@ export function KalenderView({
             {period.months.map((mIdx) => renderMonthCard(mIdx, false))}
           </div>
           <div className="print-only space-y-1.5">
-            <div>
+            <div className="kalender-sem-block">
               <h3 className="mb-0.5 text-[8.5pt] font-bold uppercase tracking-wide text-black">
                 Semester Ganjil (Juli – Desember {semesterStartYear})
               </h3>
@@ -736,7 +703,7 @@ export function KalenderView({
                 {[6, 7, 8, 9, 10, 11].map((mIdx) => renderMonthCard(mIdx, true))}
               </div>
             </div>
-            <div>
+            <div className="kalender-sem-block">
               <h3 className="mb-0.5 text-[8.5pt] font-bold uppercase tracking-wide text-black">
                 Semester Genap (Januari – Juni {semesterStartYear + 1})
               </h3>
@@ -792,85 +759,124 @@ export function KalenderView({
           }}
           className="space-y-4"
         >
-          {saveMut.error ? <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p> : null}
-          <div className="space-y-4">
-            <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <label htmlFor="kalender-tanggal-mulai" className="block font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">
+          {saveMut.error ? (
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
+          ) : null}
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label htmlFor="kalender-tanggal-mulai" className="form-label">
                 Tanggal Mulai *
               </label>
-              <div className="sm:flex-1">
-                <DatePickerInput
-                  id="kalender-tanggal-mulai"
-                  required
-                  value={form.tanggalMulai}
-                  onChange={(val) => setForm({ ...form, tanggalMulai: val })}
-                />
-              </div>
+              <DatePickerInput
+                id="kalender-tanggal-mulai"
+                required
+                value={form.tanggalMulai}
+                onChange={(val) => setForm({ ...form, tanggalMulai: val })}
+              />
             </div>
-            <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <label htmlFor="kalender-tanggal-selesai" className="block font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">
+            <div className="form-field">
+              <label htmlFor="kalender-tanggal-selesai" className="form-label">
                 Tanggal Selesai
               </label>
-              <div className="sm:flex-1">
-                <DatePickerInput
-                  id="kalender-tanggal-selesai"
-                  value={form.tanggalSelesai}
-                  onChange={(val) => setForm({ ...form, tanggalSelesai: val })}
-                />
-              </div>
+              <DatePickerInput
+                id="kalender-tanggal-selesai"
+                value={form.tanggalSelesai}
+                onChange={(val) => setForm({ ...form, tanggalSelesai: val })}
+              />
             </div>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Kategori *</span>
-              <select
-                value={form.kategori}
-                onChange={(e) => setForm({ ...form, kategori: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              >
-                {KALENDER_KATEGORI_OPTIONS.map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Judul Kegiatan / Agenda *</span>
+
+          <label className="form-field">
+            <span className="form-label">Kategori *</span>
+            <select
+              value={form.kategori}
+              onChange={(e) => setForm({ ...form, kategori: e.target.value })}
+              className="form-control"
+            >
+              {KALENDER_KATEGORI_OPTIONS.map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="form-field">
+            <span className="form-label">Judul Kegiatan / Agenda *</span>
             <input
               required
               placeholder="Contoh: Penilaian Sumatif Akhir Semester (SAS)"
               value={form.judul}
               onChange={(e) => setForm({ ...form, judul: e.target.value })}
-              className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+              className="form-control"
             />
           </label>
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Keterangan</span>
+
+          <label className="form-field">
+            <span className="form-label">Keterangan</span>
             <input
               placeholder="Catatan tambahan (opsional)"
               value={form.keterangan}
               onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
-              className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+              className="form-control"
             />
           </label>
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
-              {saveMut.isPending ? 'Menyimpan...' : 'Simpan Agenda'}
+              {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.judul || 'Detail Agenda Kalender'}
+        subtitle={`Kalender Pendidikan · ${filterTp}`}
+        meta={
+          previewItem
+            ? [
+                {
+                  label: 'Tanggal',
+                  value: formatRange(previewItem.tanggalMulai, previewItem.tanggalSelesai),
+                },
+                { label: 'Kategori', value: previewItem.kategori || '-' },
+              ]
+            : []
+        }
+        sections={
+          previewItem
+            ? [
+                {
+                  fields: [
+                    { label: 'Keterangan', value: previewItem.keterangan || '-' },
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={
+          previewItem && canManage && previewItem.bisaEdit
+            ? () => openEdit(previewItem)
+            : undefined
+        }
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }
@@ -930,6 +936,7 @@ export function RpeView({ user }: { user: UserSession }) {
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [configJp, setConfigJp] = useState(2);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewItem, setPreviewItem] = useState<RpeItem | null>(null);
   const [planPreview, setPlanPreview] = useState<RpePlanItem | null>(null);
   const [form, setForm] = useState({
     tahunPelajaran: tahunPelajaranAktif,
@@ -1104,22 +1111,26 @@ export function RpeView({ user }: { user: UserSession }) {
         id: 'no',
         header: 'No',
         enableSorting: false,
+        meta: { printWidth: '5%' },
         cell: ({ row }) => row.index + 1,
       },
-      { accessorKey: 'bulan', header: 'Bulan' },
+      { accessorKey: 'bulan', header: 'Bulan', meta: { printWidth: '11%' } },
       {
         accessorKey: 'jumlahPekan',
         header: 'Jumlah Pekan',
+        meta: { printWidth: '11%' },
         cell: ({ row }) => `${row.original.jumlahPekan} pekan`,
       },
       {
         accessorKey: 'pekanTidakEfektif',
         header: 'Tidak Efektif',
+        meta: { printWidth: '12%' },
         cell: ({ row }) => `${row.original.pekanTidakEfektif} pekan`,
       },
       {
         accessorKey: 'pekanEfektif',
         header: 'Pekan Efektif',
+        meta: { printWidth: '12%' },
         cell: ({ row }) => (
           <span className="font-semibold text-[var(--primary)]">{row.original.pekanEfektif} pekan</span>
         ),
@@ -1128,6 +1139,7 @@ export function RpeView({ user }: { user: UserSession }) {
         id: 'jpEfektif',
         header: 'JP Efektif',
         enableSorting: false,
+        meta: { printWidth: '11%' },
         cell: ({ row }) => (
           <span className="font-semibold text-[var(--primary)]">
             {row.original.pekanEfektif * Math.max(1, jpPerPekan)} JP
@@ -1137,6 +1149,7 @@ export function RpeView({ user }: { user: UserSession }) {
       {
         accessorKey: 'keterangan',
         header: 'Keterangan',
+        meta: { printWidth: '38%' },
         cell: ({ row }) => (
           <div className="max-w-xs whitespace-normal text-xs print:max-w-none">
             {row.original.keterangan || '-'}
@@ -1152,6 +1165,11 @@ export function RpeView({ user }: { user: UserSession }) {
           <TableRowActions
             label={`Aksi RPE ${row.original.bulan}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewItem(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -1178,41 +1196,7 @@ export function RpeView({ user }: { user: UserSession }) {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEdit(row.original)}
-              aria-label={`Edit RPE ${row.original.bulan}`}
-              title="Edit RPE"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <PencilSimple size={14} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus data bulan?',
-                  description: `Data rincian pekan efektif bulan ${row.original.bulan} akan dihapus.`,
-                });
-                if (yakin) {
-                  delMut.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus RPE ${row.original.bulan}`}
-              title="Hapus RPE"
-              disabled={delMut.isPending}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-              <span>Hapus</span>
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -1225,8 +1209,8 @@ export function RpeView({ user }: { user: UserSession }) {
         <h1 className="text-[13px] font-medium">Rincian Pekan Efektif (RPE)</h1>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="filter-row-scroll max-sm:mx-auto">
           <select
             aria-label="Tahun pelajaran"
             value={filterTp}
@@ -1256,14 +1240,14 @@ export function RpeView({ user }: { user: UserSession }) {
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={openConfigModal}
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--primary)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
           >
             <SlidersHorizontal size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Alokasi JP</span>
+            <span>Alokasi JP</span>
           </button>
           <button
             type="button"
@@ -1284,7 +1268,7 @@ export function RpeView({ user }: { user: UserSession }) {
             ) : (
               <ArrowsClockwise size={16} aria-hidden="true" />
             )}
-            <span className="max-sm:sr-only">Hitung Ulang</span>
+            <span>Hitung Ulang</span>
           </button>
           <button
             type="button"
@@ -1292,7 +1276,7 @@ export function RpeView({ user }: { user: UserSession }) {
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Cetak</span>
+            <span>Cetak</span>
           </button>
           <button
             type="button"
@@ -1300,7 +1284,7 @@ export function RpeView({ user }: { user: UserSession }) {
             className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
-            <span className="max-sm:sr-only">Tambah Bulan</span>
+            <span>Tambah Bulan</span>
           </button>
         </div>
       </div>
@@ -1326,7 +1310,7 @@ export function RpeView({ user }: { user: UserSession }) {
           title="Rincian Pekan Efektif (RPE)"
           subtitle={`Tahun Pelajaran ${filterTp} — Semester ${filterSem}`}
         />
-        <div className="mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4 print:mb-3 print:rounded-none print:border-0 print:bg-transparent print:p-0">
+        <div className="no-print mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4">
             <div>
               <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -1357,6 +1341,18 @@ export function RpeView({ user }: { user: UserSession }) {
             </div>
           </dl>
         </div>
+        <div className="print-only">
+          <DocIdentity
+            rows={[
+              { label: 'Satuan Pendidikan', value: profil?.namaMadrasah || '-' },
+              { label: 'Nama Guru', value: user.nama },
+              { label: 'Mata Pelajaran', value: user.mapel && user.mapel !== '-' ? user.mapel : '-' },
+              { label: 'Tahun Pelajaran', value: filterTp },
+              { label: 'Semester', value: filterSem },
+              { label: 'Beban Jam / Pekan', value: `${Math.max(1, jpPerPekan)} JP/pekan` },
+            ]}
+          />
+        </div>
 
         <DataTable
           data={filteredRpe}
@@ -1386,12 +1382,10 @@ export function RpeView({ user }: { user: UserSession }) {
                 <td className="border-t border-r border-[var(--border-subtle)] px-2 py-2 text-[var(--primary)] sm:px-3.5 sm:py-2.5">
                   {summary.totalJp} JP
                 </td>
-                <td
-                  colSpan={2}
-                  className="border-t border-[var(--border-subtle)] px-2 py-2 sm:px-3.5 sm:py-2.5"
-                >
+                <td className="border-t border-r border-[var(--border-subtle)] px-2 py-2 sm:px-3.5 sm:py-2.5">
                   {jpPerPekan} JP/pekan
                 </td>
+                <td className="no-print border-t border-[var(--border-subtle)] px-2 py-2" />
               </tr>
             ) : null
           }
@@ -1494,8 +1488,8 @@ export function RpeView({ user }: { user: UserSession }) {
               Guru ini belum punya jadwal mengajar. JP manual dipakai sementara. Setelah operator mengisi
               Jadwal Mengajar, JP/pekan otomatis mengikuti jadwal.
             </p>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">JP per Pekan</span>
+            <label className="form-field">
+              <span className="form-label">JP per Pekan *</span>
               <input
                 type="number"
                 min={1}
@@ -1503,21 +1497,21 @@ export function RpeView({ user }: { user: UserSession }) {
                 required
                 value={configJp}
                 onChange={(e) => setConfigJp(Number(e.target.value))}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               />
             </label>
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <div className="form-actions">
               <button
                 type="button"
                 onClick={() => setConfigModalOpen(false)}
-                className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+                className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saveSettingsMut.isPending}
-                className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60 cursor-pointer"
+                className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60 cursor-pointer"
               >
                 {saveSettingsMut.isPending ? 'Menyimpan...' : 'Simpan'}
               </button>
@@ -1554,15 +1548,24 @@ export function RpeView({ user }: { user: UserSession }) {
               </button>
             </div>
           ) : null}
-          {genMut.error ? <p className="text-sm text-[var(--danger)]">{genMut.error.message}</p> : null}
-          {saveMut.error ? <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p> : null}
-          <div className="space-y-4">
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Tahun Pelajaran *</span>
+          {genMut.error ? (
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {genMut.error.message}
+            </p>
+          ) : null}
+          {saveMut.error ? (
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
+          ) : null}
+
+          <div className="form-grid-2">
+            <label className="form-field">
+              <span className="form-label">Tahun Pelajaran *</span>
               <select
                 value={form.tahunPelajaran}
                 onChange={(e) => setForm({ ...form, tahunPelajaran: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               >
                 {withCurrentOption(tahunOptions, form.tahunPelajaran).map((t) => (
                   <option key={t} value={t}>
@@ -1571,8 +1574,8 @@ export function RpeView({ user }: { user: UserSession }) {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Semester *</span>
+            <label className="form-field">
+              <span className="form-label">Semester *</span>
               <select
                 value={form.semester}
                 onChange={(e) => {
@@ -1586,7 +1589,7 @@ export function RpeView({ user }: { user: UserSession }) {
                     bulan: allowed.includes(prev.bulan) ? prev.bulan : allowed[0],
                   }));
                 }}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               >
                 {SEMESTER_OPTIONS.map((s) => (
                   <option key={s} value={s}>
@@ -1595,34 +1598,32 @@ export function RpeView({ user }: { user: UserSession }) {
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Bulan *</span>
-              <select
-                value={form.bulan}
-                onChange={(e) => {
-                  setPlanPreview(null);
-                  previewMut.reset();
-                  setForm({ ...form, bulan: e.target.value });
-                }}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              >
-                {monthsForSemester(form.semester).map((b) => {
-                  const sudahAda = usedMonths.has(b.toLowerCase()) && b !== form.bulan;
-                  return (
-                    <option key={b} value={b} disabled={sudahAda}>
-                      {b}
-                      {sudahAda ? ' (sudah ada)' : ''}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-            {bulanBentrok ? (
-              <p className="text-[11px] text-[var(--danger)] sm:pl-48">
-                Bulan ini sudah punya data. Pilih bulan lain atau edit data yang ada.
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-2 sm:pl-48">
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <label className="form-field flex-1">
+                <span className="form-label">Bulan *</span>
+                <select
+                  value={form.bulan}
+                  onChange={(e) => {
+                    setPlanPreview(null);
+                    previewMut.reset();
+                    setForm({ ...form, bulan: e.target.value });
+                  }}
+                  className="form-control"
+                >
+                  {monthsForSemester(form.semester).map((b) => {
+                    const sudahAda = usedMonths.has(b.toLowerCase()) && b !== form.bulan;
+                    return (
+                      <option key={b} value={b} disabled={sudahAda}>
+                        {b}
+                        {sudahAda ? ' (sudah ada)' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
               <button
                 type="button"
                 onClick={() =>
@@ -1633,18 +1634,25 @@ export function RpeView({ user }: { user: UserSession }) {
                   })
                 }
                 disabled={previewMut.isPending || saveMut.isPending}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--primary)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-60 cursor-pointer"
+                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--primary)] hover:border-[var(--border)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-60 sm:w-auto cursor-pointer"
               >
                 <CalendarDots size={15} aria-hidden="true" />
                 <span>{previewMut.isPending ? 'Menghitung...' : 'Hitung dari Kalender'}</span>
               </button>
             </div>
+            {bulanBentrok ? (
+              <p role="alert" className="text-xs text-[var(--danger)]">
+                Bulan ini sudah punya data. Pilih bulan lain atau edit data yang ada.
+              </p>
+            ) : null}
             {previewMut.error ? (
-              <p className="text-sm text-[var(--danger)] sm:pl-48">{previewMut.error.message}</p>
+              <p role="alert" className="text-xs text-[var(--danger)]">
+                {previewMut.error.message}
+              </p>
             ) : null}
             {planPreview ? (
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 text-xs sm:ml-48">
-                <p className="font-medium text-[var(--text)]">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3 text-xs">
+                <p className="font-semibold text-[var(--text)]">
                   Hasil hitung: {planPreview.jumlahPekan} pekan, {planPreview.pekanTidakEfektif} tidak
                   efektif, {planPreview.pekanEfektif} efektif.
                 </p>
@@ -1667,9 +1675,10 @@ export function RpeView({ user }: { user: UserSession }) {
               </div>
             ) : null}
           </div>
-          <div className="space-y-4">
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Jumlah Pekan *</span>
+
+          <div className="form-grid-2">
+            <label className="form-field">
+              <span className="form-label">Jumlah Pekan *</span>
               <input
                 type="number"
                 min={0}
@@ -1677,11 +1686,11 @@ export function RpeView({ user }: { user: UserSession }) {
                 required
                 value={form.jumlahPekan}
                 onChange={(e) => setForm({ ...form, jumlahPekan: Number(e.target.value) })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Pekan Tidak Efektif *</span>
+            <label className="form-field">
+              <span className="form-label">Pekan Tidak Efektif *</span>
               <input
                 type="number"
                 min={0}
@@ -1689,37 +1698,72 @@ export function RpeView({ user }: { user: UserSession }) {
                 required
                 value={form.pekanTidakEfektif}
                 onChange={(e) => setForm({ ...form, pekanTidakEfektif: Number(e.target.value) })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Keterangan Tidak Efektif</span>
-              <input
-                placeholder="Contoh: Libur Semester, SAS"
-                value={form.keterangan}
-                onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               />
             </label>
           </div>
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+
+          <label className="form-field">
+            <span className="form-label">Keterangan Tidak Efektif</span>
+            <input
+              placeholder="Contoh: Libur Semester, SAS"
+              value={form.keterangan}
+              onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
+              className="form-control"
+            />
+          </label>
+
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending || bulanBentrok}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60 cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60 cursor-pointer"
             >
-              {saveMut.isPending ? 'Menyimpan...' : 'Simpan Bulan'}
+              {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem ? `Rincian Pekan Efektif — ${previewItem.bulan}` : 'Detail RPE'}
+        subtitle={`${filterTp} · Semester ${filterSem} · ${Math.max(1, jpPerPekan)} JP/pekan`}
+        meta={
+          previewItem
+            ? [
+                { label: 'Bulan', value: previewItem.bulan },
+                { label: 'Jumlah Pekan', value: `${previewItem.jumlahPekan} pekan` },
+                { label: 'Pekan Tidak Efektif', value: `${previewItem.pekanTidakEfektif} pekan` },
+                {
+                  label: 'Pekan & JP Efektif',
+                  value: `${previewItem.pekanEfektif} pekan (${previewItem.pekanEfektif * Math.max(1, jpPerPekan)} JP)`,
+                },
+              ]
+            : []
+        }
+        sections={
+          previewItem
+            ? [
+                {
+                  fields: [
+                    { label: 'Keterangan Tidak Efektif', value: previewItem.keterangan || '-' },
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={previewItem ? () => openEdit(previewItem) : undefined}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }
@@ -1941,14 +1985,11 @@ function KelasInput({
   }, [open, filteredOptions.length]);
 
   return (
-    <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-      <label
-        htmlFor={inputId}
-        className="block font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0"
-      >
+    <div className="form-field">
+      <label htmlFor={inputId} className="form-label">
         Kelas / Fase *
       </label>
-      <div ref={wrapperRef} className="relative w-full sm:flex-1">
+      <div ref={wrapperRef} className="relative w-full">
         <input
           ref={inputRef}
           id={inputId}
@@ -1977,7 +2018,7 @@ function KelasInput({
             onChange(e.target.value);
             setOpen(true);
           }}
-          className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] py-2 pl-3 pr-10 text-sm outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20"
+          className="form-control pr-10"
         />
         <button
           type="button"
@@ -2059,13 +2100,27 @@ export function DokumenModuleView({
   const cfg = docKey ? DOKUMEN_CONFIG[docKey] : null;
   const fixedJenis = cfg?.jenis;
   const jenisOptions = isPerencanaan ? PERENCANAAN_JENIS_OPTIONS : PENILAIAN_JENIS_OPTIONS;
-  const { tahunPelajaranAktif, semesterAktif, tahunOptions, profil } = useLembagaProfil();
-  const defaultDokumenSemester =
-    semesterAktif === 'Genap' ? (DOKUMEN_SEMESTER_OPTIONS[1] ?? 'Semester Genap') : (DOKUMEN_SEMESTER_OPTIONS[0] ?? 'Semester Ganjil');
+  const {
+    profil,
+    isLoaded,
+    tahun: filterTahun,
+    setTahun: setFilterTahun,
+    semester: filterSemester,
+    setSemester: setFilterSemester,
+    tahunOptions,
+  } = usePeriodeFilter();
+  const selectedDokumenSemester =
+    filterSemester === 'Genap'
+      ? (DOKUMEN_SEMESTER_OPTIONS[1] ?? 'Semester Genap')
+      : (DOKUMEN_SEMESTER_OPTIONS[0] ?? 'Semester Ganjil');
 
   const query = useQuery({
-    queryKey: [mode],
-    queryFn: () => (isPerencanaan ? api.listPerencanaan() : api.listPenilaian()),
+    queryKey: [mode, filterTahun, filterSemester],
+    queryFn: () =>
+      isPerencanaan
+        ? api.listPerencanaan({ tahunPelajaran: filterTahun, semester: filterSemester })
+        : api.listPenilaian({ tahunPelajaran: filterTahun, semester: filterSemester }),
+    enabled: isLoaded,
   });
 
   const [kisiTab, setKisiTab] = useQueryTab('kisi_tab', 'kisi', KISI_TAB_VALUES);
@@ -2073,12 +2128,13 @@ export function DokumenModuleView({
   const [listSearch, setListSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewItem, setPreviewItem] = useState<DokumenModuleItem | null>(null);
   const activeKisiCfg = kisiTab === 'kisi' ? KISI_BANK_TABS.kisi : KISI_BANK_TABS.bank;
   const [form, setForm] = useState({
     jenis: (isKisiBank ? activeKisiCfg.jenis : fixedJenis) || (jenisOptions[0] as string),
     kelas: '',
-    semester: defaultDokumenSemester as string,
-    tahun: tahunPelajaranAktif as string,
+    semester: selectedDokumenSemester as string,
+    tahun: filterTahun as string,
     tautan: '',
     keterangan: '',
   });
@@ -2088,8 +2144,8 @@ export function DokumenModuleView({
     setForm({
       jenis: (isKisiBank ? activeKisiCfg.jenis : fixedJenis) || (jenisOptions[0] as string),
       kelas: '',
-      semester: defaultDokumenSemester,
-      tahun: tahunPelajaranAktif,
+      semester: selectedDokumenSemester,
+      tahun: filterTahun,
       tautan: '',
       keterangan: '',
     });
@@ -2144,7 +2200,7 @@ export function DokumenModuleView({
     const timer = window.setTimeout(() => {
       window.print();
       setPrintTarget(null);
-    }, 120);
+    }, 180);
     return () => window.clearTimeout(timer);
   }, [printTarget]);
 
@@ -2200,11 +2256,14 @@ export function DokumenModuleView({
       {
         accessorKey: 'keterangan',
         header: 'Keterangan',
-        cell: ({ row }) => (
-          <div className="max-w-xs line-clamp-2 text-xs" title={row.original.keterangan || undefined}>
-            {row.original.keterangan || '-'}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const plain = extractPlainText(row.original.keterangan || '');
+          return (
+            <div className="max-w-xs line-clamp-2 text-xs" title={plain || undefined}>
+              <RichDocContent value={row.original.keterangan} className="doc-rich-table" fallback="-" />
+            </div>
+          );
+        },
       },
       {
         id: 'aksi',
@@ -2214,6 +2273,11 @@ export function DokumenModuleView({
           <TableRowActions
             label={`Aksi dokumen ${row.original.jenis} ${row.original.kelas}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewItem(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -2245,51 +2309,7 @@ export function DokumenModuleView({
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEdit(row.original)}
-              aria-label={`Edit dokumen ${row.original.jenis} ${row.original.kelas}`}
-              title="Edit dokumen"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <PencilSimple size={14} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrintTarget({ kind: 'item', item: row.original })}
-              aria-label={`Cetak dokumen ${row.original.jenis} ${row.original.kelas}`}
-              title="Cetak dokumen"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <Printer size={14} aria-hidden="true" />
-              <span>Cetak</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus dokumen?',
-                  description: `Dokumen "${row.original.jenis} (${row.original.kelas})" akan dihapus.`,
-                });
-                if (yakin) {
-                  delMut.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus dokumen ${row.original.jenis} ${row.original.kelas}`}
-              title="Hapus dokumen"
-              disabled={delMut.isPending}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-              <span>Hapus</span>
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -2315,8 +2335,17 @@ export function DokumenModuleView({
         <h1 className="text-[13px] font-medium">{pageTitle}</h1>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto max-sm:justify-center">
+          <div className="filter-row-scroll max-sm:mx-auto">
+            <PeriodeFilterSelects
+              tahun={filterTahun}
+              onTahunChange={setFilterTahun}
+              tahunOptions={tahunOptions}
+              semester={filterSemester}
+              onSemesterChange={setFilterSemester}
+            />
+          </div>
           {isKisiBank ? (
             <div
               role="group"
@@ -2376,7 +2405,7 @@ export function DokumenModuleView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={() => setPrintTarget({ kind: 'list' })}
@@ -2384,7 +2413,7 @@ export function DokumenModuleView({
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Cetak</span>
+            <span>Cetak</span>
           </button>
           <button
             type="button"
@@ -2392,7 +2421,7 @@ export function DokumenModuleView({
             className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
           >
             <Plus size={16} weight="bold" />
-            <span className="max-sm:sr-only">
+            <span>
               {isKisiBank ? activeKisiCfg.addLabel : cfg ? cfg.addLabel : 'Tambah Penilaian'}
             </span>
           </button>
@@ -2408,6 +2437,7 @@ export function DokumenModuleView({
           user={user}
           title={activeTitle}
           subtitle={isKisiBank ? `Daftar ${activeKisiCfg.jenis}` : pageTitle}
+          periodeLabel={`${filterTahun} — Semester ${filterSemester}`}
         />
       )}
 
@@ -2444,14 +2474,18 @@ export function DokumenModuleView({
           }}
           className="space-y-4"
         >
-          {saveMut.error ? <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p> : null}
+          {saveMut.error ? (
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
+          ) : null}
           {!fixedJenis ? (
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Jenis Dokumen *</span>
+            <label className="form-field">
+              <span className="form-label">Jenis Dokumen *</span>
               <select
                 value={form.jenis}
                 onChange={(e) => setForm({ ...form, jenis: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               >
                 {jenisOptions.map((j) => (
                   <option key={j} value={j}>
@@ -2462,17 +2496,18 @@ export function DokumenModuleView({
             </label>
           ) : null}
 
-          <div className="space-y-4">
-            <KelasInput
-              value={form.kelas}
-              onChange={(kelas) => setForm({ ...form, kelas })}
-            />
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Semester *</span>
+          <KelasInput
+            value={form.kelas}
+            onChange={(kelas) => setForm({ ...form, kelas })}
+          />
+
+          <div className="form-grid-2">
+            <label className="form-field">
+              <span className="form-label">Semester *</span>
               <select
                 value={form.semester}
                 onChange={(e) => setForm({ ...form, semester: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               >
                 {DOKUMEN_SEMESTER_OPTIONS.map((s) => (
                   <option key={s} value={s}>
@@ -2481,12 +2516,12 @@ export function DokumenModuleView({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Tahun Pelajaran *</span>
+            <label className="form-field">
+              <span className="form-label">Tahun Pelajaran *</span>
               <select
                 value={form.tahun}
                 onChange={(e) => setForm({ ...form, tahun: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               >
                 {withCurrentOption(tahunOptions, form.tahun).map((t) => (
                   <option key={t} value={t}>
@@ -2497,53 +2532,94 @@ export function DokumenModuleView({
             </label>
           </div>
 
-          <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:gap-4">
-            <label htmlFor="dokumen-tautan" className="font-semibold text-[var(--text-muted)] sm:w-44 sm:pt-2.5 sm:shrink-0">
+          <div className="form-field">
+            <label htmlFor="dokumen-tautan" className="form-label">
               Tautan / File Dokumen
             </label>
-            <div className="sm:flex-1">
-              <FileUploadField
-                id="dokumen-tautan"
-                kind="dokumen"
-                value={form.tautan}
-                onChange={(url) => setForm({ ...form, tautan: url })}
-                placeholder="https://drive.google.com/... atau unggah PDF/Word"
-                inputClassName="min-w-[180px] flex-1 min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm"
-              />
-            </div>
+            <FileUploadField
+              id="dokumen-tautan"
+              kind="dokumen"
+              value={form.tautan}
+              onChange={(url) => setForm({ ...form, tautan: url })}
+              placeholder="https://drive.google.com/... atau unggah PDF/Word"
+            />
           </div>
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0 sm:pt-2">
-              {isKisiBank ? activeKisiCfg.ketLabel : cfg ? cfg.ketLabel : 'Keterangan'}
-            </span>
-            <textarea
-              rows={2}
-              placeholder={isKisiBank ? activeKisiCfg.ketPlaceholder : cfg ? cfg.ketPlaceholder : 'Ringkasan materi / catatan'}
-              value={form.keterangan}
-              onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm sm:flex-1"
-            />
-          </label>
+          <RichTextField
+            label={isKisiBank ? activeKisiCfg.ketLabel : cfg ? cfg.ketLabel : 'Keterangan'}
+            rows={3}
+            placeholder={isKisiBank ? activeKisiCfg.ketPlaceholder : cfg ? cfg.ketPlaceholder : 'Ringkasan materi / catatan'}
+            value={form.keterangan}
+            onChange={(val) => setForm({ ...form, keterangan: val })}
+          />
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
-              {saveMut.isPending ? 'Menyimpan...' : 'Simpan Dokumen'}
+              {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.jenis || activeTitle}
+        subtitle={
+          previewItem
+            ? `Kelas ${previewItem.kelas || '-'} · ${previewItem.semester || '-'} · ${previewItem.tahun || '-'}`
+            : undefined
+        }
+        meta={
+          previewItem
+            ? [
+                { label: 'Jenis Dokumen', value: previewItem.jenis || '-' },
+                { label: 'Kelas / Fase', value: previewItem.kelas || '-' },
+                { label: 'Semester', value: previewItem.semester || '-' },
+                { label: 'Tahun Pelajaran', value: previewItem.tahun || '-' },
+              ]
+            : []
+        }
+        sections={
+          previewItem
+            ? [
+                {
+                  fields: [
+                    ...(safeHttpUrl(previewItem.tautan)
+                      ? [
+                          {
+                            label: 'Tautan / File Dokumen',
+                            value: previewItem.tautan,
+                            href: safeHttpUrl(previewItem.tautan) ?? undefined,
+                          },
+                        ]
+                      : []),
+                    {
+                      label: isKisiBank ? activeKisiCfg.ketLabel : cfg ? cfg.ketLabel : 'Keterangan',
+                      value: previewItem.keterangan || '-',
+                      rich: true,
+                    },
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={previewItem ? () => openEdit(previewItem) : undefined}
+        onPrint={
+          previewItem ? () => setPrintTarget({ kind: 'item', item: previewItem }) : undefined
+        }
+      />
     </div>
   );
 }

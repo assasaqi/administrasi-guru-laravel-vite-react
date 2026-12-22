@@ -1,6 +1,5 @@
 import {
   buildJamSlotRanges,
-  formatJamDayRange,
   HARI_OPTIONS,
   parseJamSlots,
   TOTAL_JAM_PELAJARAN,
@@ -12,13 +11,32 @@ import { api } from '../lib/api';
 
 const JAM_SLOTS = Array.from({ length: TOTAL_JAM_PELAJARAN }, (_, idx) => idx + 1);
 
-function kelasChipColor(kelas: string): string {
-  if (kelas.startsWith('VII-A')) return 'bg-fern-500/15 text-fern-800 border-fern-400/60';
-  if (kelas.startsWith('VII-B')) return 'bg-fern-200/60 text-fern-800 border-fern-300';
-  if (kelas.startsWith('VIII-A')) return 'bg-fern-100 text-fern-700 border-fern-300';
-  if (kelas.startsWith('VIII-B')) return 'bg-fern-400/15 text-fern-800 border-fern-400';
-  if (kelas.startsWith('IX-A')) return 'bg-fern-300/30 text-fern-900 border-fern-300';
-  return 'bg-fern-900/10 text-fern-900 border-fern-400/50';
+const GURU_CHIP_PALETTE = [
+  'bg-emerald-50 text-emerald-900 border-emerald-300',
+  'bg-sky-50 text-sky-900 border-sky-300',
+  'bg-amber-50 text-amber-900 border-amber-300',
+  'bg-violet-50 text-violet-900 border-violet-300',
+  'bg-rose-50 text-rose-900 border-rose-300',
+  'bg-teal-50 text-teal-900 border-teal-300',
+  'bg-orange-50 text-orange-900 border-orange-300',
+  'bg-indigo-50 text-indigo-900 border-indigo-300',
+  'bg-cyan-50 text-cyan-900 border-cyan-300',
+  'bg-fuchsia-50 text-fuchsia-900 border-fuchsia-300',
+  'bg-lime-50 text-lime-900 border-lime-300',
+  'bg-blue-50 text-blue-900 border-blue-300',
+  'bg-pink-50 text-pink-900 border-pink-300',
+  'bg-yellow-50 text-yellow-900 border-yellow-300',
+  'bg-purple-50 text-purple-900 border-purple-300',
+  'bg-slate-100 text-slate-900 border-slate-300',
+] as const;
+
+function guruChipColor(guruNama: string): string {
+  const key = guruNama.trim();
+  let h = 0;
+  for (let i = 0; i < key.length; i++) {
+    h = (h * 31 + key.charCodeAt(i)) | 0;
+  }
+  return GURU_CHIP_PALETTE[Math.abs(h) % GURU_CHIP_PALETTE.length];
 }
 
 interface JadwalMingguanProps {
@@ -92,7 +110,7 @@ export function JadwalMingguan({ items }: JadwalMingguanProps) {
       <div
         tabIndex={0}
         role="region"
-        aria-label="Kalender jadwal mengajar mingguan"
+        aria-label="Jadwal mengajar mingguan"
         className="table-wrapper rounded-xl border border-[var(--border-subtle)]"
       >
         <table
@@ -104,23 +122,15 @@ export function JadwalMingguan({ items }: JadwalMingguanProps) {
               <th scope="col" className="w-24 border-b border-r border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">
                 Jam Ke-
               </th>
-              {HARI_OPTIONS.map((hari) => {
-                const range = formatJamDayRange(jamByHari.get(hari));
-                return (
-                  <th
-                    key={hari}
-                    scope="col"
-                    className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 last:border-r-0 sm:px-3 sm:py-2.5"
-                  >
-                    <span className="block">{hari}</span>
-                    {range ? (
-                      <span className="mt-0.5 block text-[11px] font-normal normal-case text-[var(--text-muted)]">
-                        {range}
-                      </span>
-                    ) : null}
-                  </th>
-                );
-              })}
+              {HARI_OPTIONS.map((hari) => (
+                <th
+                  key={hari}
+                  scope="col"
+                  className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 last:border-r-0 sm:px-3 sm:py-2.5"
+                >
+                  <span className="block">{hari}</span>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -156,7 +166,7 @@ export function JadwalMingguan({ items }: JadwalMingguanProps) {
                         {slotItems.map((item) => (
                           <div
                             key={item.id}
-                            className={`flex w-full items-stretch overflow-hidden rounded-md border text-[11px] leading-tight ${kelasChipColor(item.kelas)}`}
+                            className={`flex w-full items-stretch overflow-hidden rounded-md border text-[11px] leading-tight ${guruChipColor(item.guruNama || item.mapel)}`}
                             title={`${item.kelas} • ${item.mapel} — ${item.jamKe}${item.keterangan ? ` — ${item.keterangan}` : ''}`}
                           >
                             <div className="calendar-chip min-w-0 flex-1 px-2 py-1 text-left">

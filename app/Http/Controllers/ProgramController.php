@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Api;
+use App\Support\KalenderPekan;
+use App\Support\RichText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,8 +37,29 @@ class ProgramController extends Controller
         ]);
 
         $semester = $this->programSemester($data['jenis'], $data['semester'] ?? null);
+        $user = $request->user();
         $program = $this->findProgram(
-            $request->user()->id,
+            $user->id,
+            $data['jenis'],
+            $data['tahunPelajaran'],
+            $semester,
+            $data['mapel'],
+            $data['kelas'],
+        );
+
+        if (! $program && ($user->role ?? '') !== 'admin') {
+            $program = $this->cloneFromMaster(
+                $user,
+                $data['jenis'],
+                $data['tahunPelajaran'],
+                $semester,
+                $data['mapel'],
+                $data['kelas'],
+            );
+        }
+
+        $kalender = KalenderPekan::forProgram(
+            $user,
             $data['jenis'],
             $data['tahunPelajaran'],
             $semester,
@@ -55,6 +78,7 @@ class ProgramController extends Controller
                 'kelas' => $data['kelas'],
             ],
             'items' => $program ? $this->items((int) $program->id) : [],
+            'kalender' => $kalender,
         ]);
     }
 
@@ -215,6 +239,83 @@ class ProgramController extends Controller
     }
 
     /**
+     * Salin perangkat master madrasah (milik akun admin) ke akun guru saat guru
+     * pertama kali membuka Prota/Prosem untuk mapel & kelas yang diampunya.
+     *
+     * @return object|null
+     */
+    private function cloneFromMaster(
+        object $user,
+        string $jenis,
+        string $tahunPelajaran,
+        string $semester,
+        string $mapel,
+        string $kelas,
+    ) {
+        $master = DB::table('program_pembelajaran as p')
+            ->join('users as u', 'u.id', '=', 'p.user_id')
+            ->where('u.role', 'admin')
+            ->where('p.jenis', $jenis)
+            ->where('p.tahun_pelajaran', $tahunPelajaran)
+            ->where('p.semester', $semester)
+            ->where('p.mapel', $mapel)
+            ->where('p.kelas', $kelas)
+            ->select('p.*')
+            ->orderBy('p.id')
+            ->first();
+
+        if (! $master) {
+            return null;
+        }
+
+        $masterItems = DB::table('program_pembelajaran_item')
+            ->where('program_id', $master->id)
+            ->orderBy('urutan')
+            ->orderBy('id')
+            ->get();
+
+        if ($masterItems->isEmpty()) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($user, $jenis, $tahunPelajaran, $semester, $mapel, $kelas, $masterItems) {
+            $existing = $this->findProgram($user->id, $jenis, $tahunPelajaran, $semester, $mapel, $kelas);
+            if ($existing) {
+                return $existing;
+            }
+
+            $now = now();
+            $programId = DB::table('program_pembelajaran')->insertGetId([
+                'user_id' => $user->id,
+                'nama_guru' => (string) $user->nama,
+                'jenis' => $jenis,
+                'tahun_pelajaran' => $tahunPelajaran,
+                'semester' => $semester,
+                'mapel' => $mapel,
+                'kelas' => $kelas,
+                'created_at' => $now,
+            ]);
+
+            foreach ($masterItems as $item) {
+                DB::table('program_pembelajaran_item')->insert([
+                    'program_id' => $programId,
+                    'urutan' => (int) $item->urutan,
+                    'elemen' => (string) ($item->elemen ?? ''),
+                    'tujuan_pembelajaran' => (string) $item->tujuan_pembelajaran,
+                    'materi_pokok' => (string) ($item->materi_pokok ?? ''),
+                    'alokasi_jp' => (int) $item->alokasi_jp,
+                    'semester' => (string) ($item->semester ?? ''),
+                    'distribusi' => $item->distribusi,
+                    'keterangan' => (string) ($item->keterangan ?? ''),
+                    'created_at' => $now,
+                ]);
+            }
+
+            return DB::table('program_pembelajaran')->where('id', $programId)->first();
+        });
+    }
+
+    /**
      * @return object|null
      */
     private function findOwnedItem(int $userId, int $itemId)
@@ -269,7 +370,7 @@ class ProgramController extends Controller
     {
         $data = $request->validate([
             'elemen' => ['nullable', 'string', 'max:150'],
-            'tujuanPembelajaran' => ['required', 'string', 'max:2000'],
+            'tujuanPembelajaran' => ['required', 'string', 'max:5000'],
             'materiPokok' => ['nullable', 'string', 'max:1000'],
             'alokasiJp' => ['required', 'integer', 'min:0', 'max:200'],
             'semesterItem' => ['nullable', 'in:Ganjil,Genap'],
@@ -288,7 +389,7 @@ class ProgramController extends Controller
 
         return [
             'elemen' => trim((string) ($data['elemen'] ?? '')),
-            'tujuan_pembelajaran' => trim($data['tujuanPembelajaran']),
+            'tujuan_pembelajaran' => RichText::sanitize($data['tujuanPembelajaran'], 5000),
             'materi_pokok' => trim((string) ($data['materiPokok'] ?? '')),
             'alokasi_jp' => (int) $data['alokasiJp'],
             'semester' => $isProsem

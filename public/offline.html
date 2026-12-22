@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#0b57d0" />
+    <title>Sedang Offline — Administrasi Guru Madrasah</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f0f4f9;
+        --surface: #ffffff;
+        --text: #1f1f1f;
+        --muted: #444746;
+        --border: #e0e3e7;
+        --primary: #0b57d0;
+        --primary-hover: #0842a0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Google Sans", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+        line-height: 1.5;
+      }
+      main {
+        width: 100%;
+        max-width: 380px;
+        text-align: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 28px 24px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.04);
+      }
+      img {
+        width: 72px;
+        height: 72px;
+        object-fit: contain;
+      }
+      h1 {
+        margin: 12px 0 6px;
+        font-size: 1.125rem;
+        font-weight: 600;
+        text-wrap: balance;
+      }
+      p {
+        margin: 0 0 20px;
+        font-size: 0.875rem;
+        color: var(--muted);
+        text-wrap: pretty;
+      }
+      button {
+        min-height: 44px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--primary);
+        color: #ffffff;
+        font: inherit;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--primary-hover);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" width="72" height="72" />
+      <h1>Koneksi internet terputus</h1>
+      <p>
+        Halaman ini belum tersimpan di perangkat Anda. Sambungkan kembali internet, lalu coba muat
+        ulang.
+      </p>
+      <button type="button" onclick="window.location.reload()">Coba lagi</button>
+    </main>
+  </body>
+</html>

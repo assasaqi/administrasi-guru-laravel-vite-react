@@ -485,6 +485,8 @@ export type BahanAjarData = z.infer<typeof bahanAjarDataSchema>;
 
 export const bahanAjarSchema = z.object({
   kelas: z.string().trim().min(1, 'Kelas wajib dipilih.'),
+  tahunPelajaran: z.string().trim().optional(),
+  semester: z.string().trim().optional(),
   judul: z.string().trim().min(2, 'Judul materi wajib diisi.'),
   jenis: z.string().trim().min(1, 'Jenis bahan ajar wajib dipilih.'),
   tautan: optionalHttpUrlSchema,
@@ -507,6 +509,8 @@ export type LkpdData = z.infer<typeof lkpdDataSchema>;
 
 export const lkpdSchema = z.object({
   kelas: z.string().trim().min(1, 'Kelas wajib dipilih.'),
+  tahunPelajaran: z.string().trim().optional(),
+  semester: z.string().trim().optional(),
   judul: z.string().trim().min(2, 'Judul LKPD wajib diisi.'),
   jenis: z.string().trim().min(1, 'Jenis LKPD wajib dipilih.'),
   tautan: optionalHttpUrlSchema,
@@ -665,6 +669,8 @@ export interface BahanAjarItem {
   namaGuru: string;
   mapel: string;
   kelas: string;
+  tahunPelajaran?: string;
+  semester?: string;
   judul: string;
   jenis: string;
   tautan: string;
@@ -677,6 +683,8 @@ export interface LkpdItem {
   namaGuru: string;
   mapel: string;
   kelas: string;
+  tahunPelajaran?: string;
+  semester?: string;
   judul: string;
   jenis: string;
   tautan: string;
@@ -741,6 +749,52 @@ export interface ProgramItemCreateInput extends ProgramItemInput {
   semester: 'Ganjil' | 'Genap' | '';
   mapel: string;
   kelas: string;
+}
+
+export type ProgramWeekStatus = 'efektif' | 'libur' | 'ujian' | 'kegiatan' | 'none';
+
+export interface ProgramKalenderWeek {
+  pekan: number;
+  exists: boolean;
+  start: string | null;
+  end: string | null;
+  status: ProgramWeekStatus;
+  efektif: boolean;
+  label: string;
+  agendas: string[];
+}
+
+export interface ProgramKalenderMonth {
+  bulan: string;
+  jumlahPekan: number;
+  pekanTidakEfektif: number;
+  pekanEfektif: number;
+  weeks: ProgramKalenderWeek[];
+}
+
+export interface ProgramKalenderSummary {
+  jumlahPekan: number;
+  pekanTidakEfektif: number;
+  pekanEfektif: number;
+  kuotaJp: number;
+  sumber: 'rpe' | 'kalender' | 'campuran';
+}
+
+export interface ProgramKalenderAgenda {
+  judul: string;
+  kategori: string;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+}
+
+export interface ProgramKalenderMeta {
+  jpPerPekan: number;
+  semester?: 'Ganjil' | 'Genap';
+  summary: ProgramKalenderSummary;
+  ganjil?: ProgramKalenderSummary;
+  genap?: ProgramKalenderSummary;
+  months?: ProgramKalenderMonth[];
+  agendas?: ProgramKalenderAgenda[];
 }
 
 export type PerangkatJenis = 'atp' | 'modul' | 'kktp';
@@ -951,7 +1005,8 @@ export const pengaturanAplikasiSchema = z.object({
   fiturMobile: z.boolean().default(false),
   recaptchaAktif: z.boolean().default(false),
   recaptchaSiteKey: z.string().trim().max(255, 'Site Key maksimal 255 karakter.').optional().default(''),
-  recaptchaSecretKey: z.string().trim().max(255, 'Secret Key maksimal 255 karakter.').optional().default(''),
+  recaptchaSecretKey: z.string().trim().max(150, 'Secret Key maksimal 150 karakter.').optional().default(''),
+  recaptchaSecretConfigured: z.boolean().optional(),
 });
 
 export type PengaturanAplikasiInput = z.input<typeof pengaturanAplikasiSchema>;
@@ -1222,7 +1277,7 @@ export const waliKelasCatatanSchema = z.object({
     .string()
     .trim()
     .min(2, 'Catatan bimbingan minimal 2 karakter.')
-    .max(2000, 'Catatan bimbingan maksimal 2000 karakter.'),
+    .max(5000, 'Catatan bimbingan maksimal 5000 karakter.'),
   tindakLanjut: z.string().trim().max(255, 'Tindak lanjut maksimal 255 karakter.').optional().default(''),
 });
 

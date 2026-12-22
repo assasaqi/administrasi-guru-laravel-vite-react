@@ -1,7 +1,6 @@
 import {
   BookOpen,
   Calendar,
-  CaretRight,
   Eye,
   EyeSlash,
   List,
@@ -58,25 +57,19 @@ function FeatureGroups({ className = '' }: { className?: string }) {
       {FEATURE_GROUPS.map(({ title, icon: Icon, items }) => (
         <div
           key={title}
-          className="overflow-hidden rounded-xl border border-[#d9e4d2] bg-[#f7faf5] shadow-[0_2px_10px_rgba(38,64,28,0.05)]"
+          className="flex h-full flex-col overflow-hidden rounded-xl border border-[#d9e4d2] bg-[#f7faf5] shadow-[0_2px_10px_rgba(38,64,28,0.05)]"
         >
           <h3 className="flex items-center gap-2 bg-[#e2eedd] px-4 py-3 text-[0.72rem] font-semibold uppercase tracking-[0.08em] text-[#1f4520]">
             <Icon size={16} aria-hidden="true" />
             <span>{title}</span>
           </h3>
-          <ul className="space-y-2 p-3">
+          <ul className="flex flex-1 flex-col gap-2 p-3">
             {items.map((item) => (
               <li
                 key={item}
-                className="flex items-center justify-between gap-2 rounded-md border border-[#e2e8dd] bg-white px-3 py-2 text-[0.82rem] leading-snug text-[#20301f] xl:py-2.5"
+                className="flex items-center rounded-md border border-[#e2e8dd] bg-white px-3 py-2 text-[0.82rem] leading-snug text-[#20301f] xl:py-2.5"
               >
                 <span>{item}</span>
-                <CaretRight
-                  size={14}
-                  weight="bold"
-                  className="shrink-0 text-[#6f8166]"
-                  aria-hidden="true"
-                />
               </li>
             ))}
           </ul>
@@ -244,7 +237,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
         </div>
 
         <p className="pt-6 text-center text-[11px] tracking-[0.06em] text-[#8a8878]">
-          © RASMANTECH
+          © RASMANTECH 2026
         </p>
       </aside>
 
@@ -257,7 +250,7 @@ export function LoginPage({ onLoggedIn }: LoginPageProps) {
           <p className="mt-2 text-sm text-[#55664c]">
             Pilih modul untuk mengakses dokumen dan administrasi guru.
           </p>
-          <FeatureGroups className="mt-8 grid items-start gap-4 sm:grid-cols-2 xl:mt-9 xl:grid-cols-3 xl:gap-5" />
+          <FeatureGroups className="mt-8 grid items-stretch gap-4 sm:grid-cols-2 xl:mt-9 xl:grid-cols-3 xl:gap-5" />
         </div>
       </main>
 

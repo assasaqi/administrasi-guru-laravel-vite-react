@@ -17,6 +17,8 @@ import {
 } from '@tanstack/react-table';
 import { useId, useState, type ReactNode } from 'react';
 
+type PrintColumnMeta = { printHidden?: boolean; printWidth?: string };
+
 interface DataTableProps<TData> {
   data: TData[];
   columns: ColumnDef<TData, unknown>[];
@@ -82,6 +84,15 @@ export function DataTable<TData>({
   });
 
   const rows = table.getRowModel().rows;
+  const headerGroups = table.getHeaderGroups();
+  const printColumns = (headerGroups[0]?.headers ?? []).filter(
+    (header) => !(header.column.columnDef.meta as PrintColumnMeta | undefined)?.printHidden,
+  );
+  const hasPrintWidths = printColumns.some(
+    (header) => (header.column.columnDef.meta as PrintColumnMeta | undefined)?.printWidth,
+  );
+  // Cetak menampilkan seluruh baris hasil filter/urut, bukan hanya halaman aktif.
+  const printRows = table.getPrePaginationRowModel().rows;
 
   return (
     <div className="space-y-3">
@@ -91,7 +102,7 @@ export function DataTable<TData>({
             hideHeaderOnPrint ? 'no-print' : ''
           }`}
         >
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          <div className="flex min-w-0 flex-col gap-2 max-sm:items-center max-sm:text-center sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
             {title ? (
               <div>
                 <h2 className="text-sm font-semibold sm:text-base">{title}</h2>
@@ -99,7 +110,7 @@ export function DataTable<TData>({
               </div>
             ) : null}
             {!hideToolbar && (toolbarLeft || (pageSizeOptions && pageSizeOptions.length > 0)) ? (
-              <div className="flex flex-wrap items-center gap-2 no-print">
+              <div className="flex flex-wrap items-center gap-2 max-sm:justify-center no-print">
                 {toolbarLeft}
                 {pageSizeOptions && pageSizeOptions.length > 0 ? (
                   <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
@@ -149,13 +160,26 @@ export function DataTable<TData>({
         aria-label={caption ? undefined : 'Tabel Data'}
         aria-labelledby={caption ? captionId : undefined}
         data-empty={rows.length === 0 ? '' : undefined}
-        className="table-wrapper rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)]"
+        className="table-wrapper no-print rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)]"
       >
         <table className="w-full text-left font-sans text-[10px] sm:text-xs">
           {caption ? (
             <caption id={captionId} className="sr-only">
               {caption}
             </caption>
+          ) : null}
+          {hasPrintWidths ? (
+            <colgroup className="print-colgroup">
+              {printColumns.map((header) => (
+                <col
+                  key={header.id}
+                  style={{
+                    width: (header.column.columnDef.meta as PrintColumnMeta | undefined)
+                      ?.printWidth,
+                  }}
+                />
+              ))}
+            </colgroup>
           ) : null}
           <thead className="bg-[var(--surface-muted)] font-sans text-[13px] font-normal tracking-normal text-[var(--text-muted)]">
             {table.getHeaderGroups().map((headerGroup) => (
@@ -164,8 +188,9 @@ export function DataTable<TData>({
                   const canSort = header.column.getCanSort();
                   const sorted = header.column.getIsSorted();
                   const printHidden = (header.column.columnDef.meta as
-                    | { printHidden?: boolean }
+                    | PrintColumnMeta
                     | undefined)?.printHidden;
+                  const isActionCol = header.column.id === 'aksi';
                   return (
                     <th
                       key={header.id}
@@ -174,6 +199,8 @@ export function DataTable<TData>({
                         sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined
                       }
                       className={`border-b border-r border-[var(--border-subtle)] last:border-r-0 bg-[var(--surface-muted)] px-2 py-1.5 align-middle font-sans text-[13px] font-normal tracking-normal text-[var(--text-muted)] whitespace-nowrap sm:px-3.5 sm:py-2.5 ${
+                        isActionCol ? 'w-[1%] text-center' : ''
+                      } ${
                         printHidden ? 'no-print' : ''
                       }`}
                     >
@@ -215,12 +242,15 @@ export function DataTable<TData>({
                 <tr key={row.id} className="group transition-colors hover:bg-[var(--surface-muted)]/70">
                   {row.getVisibleCells().map((cell) => {
                     const printHidden = (cell.column.columnDef.meta as
-                      | { printHidden?: boolean }
+                      | PrintColumnMeta
                       | undefined)?.printHidden;
+                    const isActionCol = cell.column.id === 'aksi';
                     return (
                       <td
                         key={cell.id}
                         className={`border-b border-r border-[var(--border-subtle)] last:border-r-0 group-last:border-b-0 px-2 py-1.5 align-middle text-[10px] text-[var(--text)] sm:px-3.5 sm:py-2.5 sm:text-xs ${
+                          isActionCol ? 'w-[1%] text-center' : ''
+                        } ${
                           printHidden ? 'no-print' : ''
                         }`}
                       >
@@ -237,6 +267,65 @@ export function DataTable<TData>({
               {footerRow}
             </tfoot>
           ) : null}
+        </table>
+      </div>
+
+      <div className="print-only">
+        <table>
+          {hasPrintWidths ? (
+            <colgroup className="print-colgroup">
+              {printColumns.map((header) => (
+                <col
+                  key={header.id}
+                  style={{
+                    width: (header.column.columnDef.meta as PrintColumnMeta | undefined)
+                      ?.printWidth,
+                  }}
+                />
+              ))}
+            </colgroup>
+          ) : null}
+          <thead>
+            {headerGroups.map((headerGroup) => (
+              <tr key={headerGroup.id}>
+                {headerGroup.headers.map((header) => {
+                  const meta = header.column.columnDef.meta as PrintColumnMeta | undefined;
+                  if (meta?.printHidden) return null;
+                  return (
+                    <th key={header.id} scope="col">
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </th>
+                  );
+                })}
+              </tr>
+            ))}
+          </thead>
+          <tbody>
+            {printRows.length === 0 ? (
+              <tr>
+                <td colSpan={printColumns.length} className="text-center">
+                  {emptyMessage}
+                </td>
+              </tr>
+            ) : (
+              printRows.map((row) => (
+                <tr key={row.id}>
+                  {row.getVisibleCells().map((cell) => {
+                    const meta = cell.column.columnDef.meta as PrintColumnMeta | undefined;
+                    if (meta?.printHidden) return null;
+                    return (
+                      <td key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))
+            )}
+          </tbody>
+          {footerRow ? <tfoot>{footerRow}</tfoot> : null}
         </table>
       </div>
 

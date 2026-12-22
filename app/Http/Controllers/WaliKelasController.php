@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\Api;
+use App\Support\RichText;
 use App\Support\PeriodeAktif;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -422,7 +423,7 @@ class WaliKelasController extends Controller
             'nama_siswa' => $target ? (string) $target->nama : '',
             'tanggal' => $data['tanggal'],
             'kategori' => $data['kategori'],
-            'catatan' => trim((string) $data['catatan']),
+            'catatan' => RichText::sanitize($data['catatan'], 5000),
             'tindak_lanjut' => trim((string) ($data['tindakLanjut'] ?? '')),
             'created_at' => $now,
             'updated_at' => $now,
@@ -481,7 +482,7 @@ class WaliKelasController extends Controller
                 'nama_siswa' => $target ? (string) $target->nama : '',
                 'tanggal' => $data['tanggal'],
                 'kategori' => $data['kategori'],
-                'catatan' => trim((string) $data['catatan']),
+                'catatan' => RichText::sanitize($data['catatan'], 5000),
                 'tindak_lanjut' => trim((string) ($data['tindakLanjut'] ?? '')),
                 'updated_at' => now(),
             ]);
@@ -603,7 +604,7 @@ class WaliKelasController extends Controller
             'tanggal' => ['required', 'date'],
             'siswaId' => ['nullable', 'integer', 'min:1'],
             'kategori' => ['required', 'string', 'max:40'],
-            'catatan' => ['required', 'string', 'min:2', 'max:2000'],
+            'catatan' => ['required', 'string', 'min:2', 'max:5000'],
             'tindakLanjut' => ['nullable', 'string', 'max:255'],
         ], [
             'kelas.required' => 'Kelas wajib dipilih.',
@@ -612,7 +613,7 @@ class WaliKelasController extends Controller
             'kategori.required' => 'Kategori bimbingan wajib dipilih.',
             'catatan.required' => 'Catatan bimbingan wajib diisi.',
             'catatan.min' => 'Catatan bimbingan minimal 2 karakter.',
-            'catatan.max' => 'Catatan bimbingan maksimal 2000 karakter.',
+            'catatan.max' => 'Catatan bimbingan maksimal 5000 karakter.',
             'tindakLanjut.max' => 'Tindak lanjut maksimal 255 karakter.',
         ]);
     }

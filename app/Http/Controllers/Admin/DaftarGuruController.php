@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Api;
+use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -155,7 +156,9 @@ class DaftarGuruController extends Controller
         $username = strtolower(trim($data['nuptkNik']));
         $linkedUserId = $existing->user_id ? (int) $existing->user_id : null;
 
-        $updated = DB::transaction(function () use ($guruId, $existing, $linkedUserId, $username, $data) {
+        $shouldRevokeSession = false;
+
+        $updated = DB::transaction(function () use ($guruId, $existing, $linkedUserId, $username, $data, &$shouldRevokeSession) {
             $dupQuery = DB::table('users')->whereRaw('LOWER(username) = ?', [$username]);
             if ($linkedUserId) {
                 $dupQuery->where('id', '!=', $linkedUserId);
@@ -193,6 +196,9 @@ class DaftarGuruController extends Controller
                     $userValues['password_hash'] = $newPasswordHash;
                 }
                 DB::table('users')->where('id', $linkedUserId)->update($userValues);
+                if ($newPasswordHash || $status === 'Nonaktif') {
+                    $shouldRevokeSession = true;
+                }
             } else {
                 $effectiveHash = $newPasswordHash
                     ?: ((string) ($existing->password_hash ?? '') !== ''
@@ -251,6 +257,10 @@ class DaftarGuruController extends Controller
             ], 409);
         }
 
+        if ($shouldRevokeSession && $linkedUserId) {
+            UserSessions::revoke($linkedUserId);
+        }
+
         return response()->json([
             'ok' => true,
             'message' => sprintf('Data guru dan akun login "%s" berhasil diperbarui.', $data['nama']),
@@ -279,6 +289,10 @@ class DaftarGuruController extends Controller
                 DB::table('users')->where('id', $linkedUserId)->delete();
             }
         });
+
+        if ($linkedUserId && $linkedUserId !== (int) $admin->id) {
+            UserSessions::revoke($linkedUserId);
+        }
 
         return response()->json([
             'ok' => true,
@@ -310,11 +324,14 @@ class DaftarGuruController extends Controller
         $passwordHash = Hash::make($nextPassword);
         $username = strtolower(trim((string) ($existing->nuptk_nik ?? '')));
 
-        DB::transaction(function () use ($guruId, $existing, $passwordHash, $username) {
+        $revokedUserId = null;
+
+        DB::transaction(function () use ($guruId, $existing, $passwordHash, $username, &$revokedUserId) {
             $linkedUserId = $existing->user_id ? (int) $existing->user_id : null;
 
             if ($linkedUserId) {
                 DB::table('users')->where('id', $linkedUserId)->update(['password_hash' => $passwordHash]);
+                $revokedUserId = $linkedUserId;
             } elseif ($username !== '') {
                 $matchedUser = DB::table('users')
                     ->select(['id'])
@@ -324,6 +341,7 @@ class DaftarGuruController extends Controller
                     $linkedUserId = (int) $matchedUser->id;
                     DB::table('users')->where('id', $linkedUserId)->update(['password_hash' => $passwordHash]);
                     DB::table('data_guru')->where('id', $guruId)->update(['user_id' => $linkedUserId]);
+                    $revokedUserId = $linkedUserId;
                 }
             }
 
@@ -332,6 +350,10 @@ class DaftarGuruController extends Controller
                 'password_enc' => '',
             ]);
         });
+
+        if ($revokedUserId) {
+            UserSessions::revoke($revokedUserId);
+        }
 
         return response()->json([
             'ok' => true,
@@ -361,6 +383,10 @@ class DaftarGuruController extends Controller
                 DB::table('users')->where('id', $linkedUserId)->update(['status' => $nextStatus]);
             }
         });
+
+        if ($linkedUserId && $nextStatus === 'Nonaktif') {
+            UserSessions::revoke($linkedUserId);
+        }
 
         return response()->json([
             'ok' => true,

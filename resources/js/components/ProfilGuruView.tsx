@@ -25,9 +25,13 @@ function InfoField({
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-[180px_1fr] sm:items-center sm:gap-4">
+    <div className="grid grid-cols-1 gap-1 py-3 @sm:grid-cols-[160px_minmax(0,1fr)] @sm:items-center @sm:gap-4">
       <dt className="text-xs font-medium text-[var(--text-muted)]">{label}</dt>
-      <dd className={`text-sm font-medium text-[var(--text)] ${mono ? 'font-mono' : ''}`}>
+      <dd
+        className={`min-w-0 text-sm font-medium text-[var(--text)] [overflow-wrap:anywhere] ${
+          mono ? 'font-mono' : ''
+        }`}
+      >
         {value || '-'}
       </dd>
     </div>
@@ -134,7 +138,7 @@ export function ProfilGuruView({ user }: { user: UserSession }) {
                   <UserCircle size={15} aria-hidden="true" />
                   <span>Data Kepegawaian</span>
                 </h2>
-                <dl className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/35 px-4">
+                <dl className="@container divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/35 px-4">
                   <InfoField label="Nama Lengkap" value={nama} />
                   <InfoField label="NUPTK / NIK" value={detail?.nuptkNik || '-'} mono />
                   <InfoField label="NIP" value={detail?.nip && detail.nip !== '-' ? detail.nip : '-'} mono />
@@ -149,7 +153,7 @@ export function ProfilGuruView({ user }: { user: UserSession }) {
                   <Key size={15} aria-hidden="true" />
                   <span>Penugasan & Akun</span>
                 </h2>
-                <dl className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/35 px-4">
+                <dl className="@container divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/35 px-4">
                   <InfoField label="Username Login" value={username} mono />
                   <InfoField label="Jabatan" value={jabatan} />
                   <InfoField label="Mata Pelajaran" value={mapel} />
@@ -263,7 +267,7 @@ export function ProfilGuruView({ user }: { user: UserSession }) {
               {passMut.isPending ? (
                 <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
               ) : null}
-              <span>{passMut.isPending ? 'Menyimpan...' : 'Simpan Password Baru'}</span>
+              <span>{passMut.isPending ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </form>
         </section>

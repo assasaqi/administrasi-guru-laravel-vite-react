@@ -1,40 +1,103 @@
 import type { BahanAjarItem, LembagaProfil, LkpdItem, UserSession } from '@madrasah/shared';
+import { hasDocContent } from '../lib/docTextFormat';
+import { RichDocContent } from './DocRichEditor';
 import { PrintKop, PrintSignature } from './PerangkatShared';
 
-/** Baris identitas dokumen (label : nilai) untuk bagian atas lembar cetak. */
+const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+function formatLetter(index: number): string {
+  return `${ALPHA[index] ?? String(index + 1)}.`;
+}
+
+/**
+ * Baris identitas dokumen (label : nilai) dengan tanda titik dua sejajar rapi
+ * sesuai kaidah tata naskah resmi Indonesia.
+ */
 export function DocIdentity({ rows }: { rows: Array<{ label: string; value: string }> }) {
   return (
-    <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1.5 border-y border-black/35 py-2.5 text-[10pt] leading-snug sm:grid-cols-2">
-      {rows.map((row) => (
-        <div key={row.label} className="flex gap-2">
-          <dt className="w-36 shrink-0 font-bold">{row.label}</dt>
-          <dd className="min-w-0 flex-1">: {row.value || '-'}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="doc-identity doc-identity-box">
+      <div className="doc-identity-grid">
+        {rows.map((row) => (
+          <div key={row.label} className="doc-identity-row">
+            <span className="doc-identity-label">{row.label}</span>
+            <span className="doc-identity-colon">:</span>
+            <span className="doc-identity-value">{row.value || '-'}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
-/** Bagian isi dokumen; bagian kosong tidak ikut dicetak. */
-function DocSections({ sections }: { sections: Array<{ title: string; body: string }> }) {
+/** Tabel identitas satu kolom dengan titik dua sejajar untuk dokumen naratif (Bahan Ajar, LKPD, Penilaian). */
+export function FormalIdentityTable({
+  rows,
+}: {
+  rows: Array<{ label: string; value: string }>;
+}) {
+  return (
+    <table className="modul-identity-table">
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.label}>
+            <td className="modul-id-label">{row.label}</td>
+            <td className="modul-id-colon">:</td>
+            <td className="modul-id-value">{row.value || '-'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function docPeriod(profil?: LembagaProfil, tahun?: string, semester?: string): string {
+  const th = tahun || profil?.tahunPelajaranAktif || '-';
+  const sm = semester || profil?.semesterAktif || '-';
+  return `${th} / Semester ${sm}`;
+}
+
+interface FormalSectionEntry {
+  title: string;
+  body: string;
+  hangingIndent?: boolean;
+  plain?: boolean;
+}
+
+/**
+ * Daftar bagian bernomor huruf kapital (B., C., D., ...) yang otomatis melompati bagian
+ * kosong tanpa menyisakan huruf terlewat.
+ */
+function FormalLetterSections({
+  startIndex,
+  sections,
+}: {
+  startIndex: number;
+  sections: FormalSectionEntry[];
+}) {
+  const filled = sections.filter((section) => hasDocContent(section.body));
   return (
     <>
-      {sections
-        .filter((section) => section.body.trim() !== '')
-        .map((section) => (
-          <section key={section.title} className="mt-4 print-avoid-break">
-            <h3 className="text-[10.5pt] font-bold uppercase tracking-wide">{section.title}</h3>
-            <p className="mt-1 whitespace-pre-line text-justify text-[10.5pt] leading-[1.55]">
-              {section.body}
-            </p>
-          </section>
-        ))}
+      {filled.map((section, idx) => (
+        <div key={section.title} className="modul-print-entry">
+          <h4 className="modul-print-sub-title">
+            <span className="modul-print-letter">{formatLetter(startIndex + idx)}</span>
+            <span>{section.title}</span>
+          </h4>
+          <div className="modul-print-entry-body">
+            {section.plain ? (
+              <p className="modul-print-plain">{section.body}</p>
+            ) : section.hangingIndent ? (
+              <div className="modul-print-pustaka">
+                <RichDocContent value={section.body} />
+              </div>
+            ) : (
+              <RichDocContent value={section.body} />
+            )}
+          </div>
+        </div>
+      ))}
     </>
   );
-}
-
-function docPeriod(profil?: LembagaProfil): string {
-  return `${profil?.tahunPelajaranAktif || '-'} — Semester ${profil?.semesterAktif || '-'}`;
 }
 
 export function BahanAjarDocument({
@@ -46,36 +109,54 @@ export function BahanAjarDocument({
   profil?: LembagaProfil;
   user: UserSession;
 }) {
+  const identityRows = [
+    { label: 'Satuan Pendidikan', value: profil?.namaMadrasah || '-' },
+    { label: 'Mata Pelajaran', value: item.mapel || '-' },
+    { label: 'Kelas / Rombel', value: item.kelas || '-' },
+    { label: 'Jenis Bahan Ajar', value: item.jenis || '-' },
+    { label: 'Judul / Topik', value: item.judul || '-' },
+    ...(hasDocContent(item.data?.alokasi)
+      ? [{ label: 'Alokasi Waktu', value: item.data?.alokasi || '-' }]
+      : []),
+    { label: 'Tahun Pelajaran', value: docPeriod(profil, item.tahunPelajaran, item.semester) },
+    { label: 'Guru Mata Pelajaran', value: user.nama || '-' },
+  ];
+
+  const sections: FormalSectionEntry[] = [
+    { title: 'Tujuan Pembelajaran', body: item.data?.tujuan || '' },
+    { title: 'Uraian Materi', body: item.data?.uraian || '' },
+    { title: 'Rangkuman', body: item.data?.rangkuman || '' },
+    { title: 'Sumber Belajar / Referensi', body: item.data?.sumber || '', hangingIndent: true },
+    { title: 'Keterangan', body: item.keterangan || '' },
+    ...(item.tautan ? [{ title: 'Tautan Pendukung', body: item.tautan, plain: true }] : []),
+  ];
+
   return (
-    <div className="print-only text-[var(--text)]">
-      <PrintKop profil={profil} title="Bahan Ajar / Materi Pembelajaran" subtitle={item.judul} />
-      <DocIdentity
-        rows={[
-          { label: 'Mata Pelajaran', value: item.mapel },
-          { label: 'Kelas / Rombel', value: item.kelas },
-          { label: 'Jenis Bahan Ajar', value: item.jenis },
-          { label: 'Alokasi Waktu', value: item.data?.alokasi || '-' },
-          { label: 'Tahun / Semester', value: docPeriod(profil) },
-          { label: 'Guru Mata Pelajaran', value: user.nama },
-        ]}
+    <article className="print-only modul-print-doc formal-print-doc text-black">
+      <PrintKop
+        profil={profil}
+        title="BAHAN AJAR / MATERI PEMBELAJARAN"
+        subtitle={`${(item.mapel || 'MATA PELAJARAN').toUpperCase()} — KELAS ${item.kelas || '-'}`}
       />
-      <DocSections
-        sections={[
-          { title: 'Tujuan Pembelajaran', body: item.data?.tujuan || '' },
-          { title: 'Uraian Materi', body: item.data?.uraian || '' },
-          { title: 'Rangkuman', body: item.data?.rangkuman || '' },
-          { title: 'Sumber Belajar', body: item.data?.sumber || '' },
-          { title: 'Keterangan', body: item.keterangan },
-        ]}
-      />
-      {item.tautan ? (
-        <p className="mt-4 text-xs">
-          <span className="font-semibold">Tautan pendukung: </span>
-          {item.tautan}
-        </p>
-      ) : null}
+
+      <div className="modul-print-body">
+        <div className="modul-print-entries">
+          <div className="modul-print-entry modul-print-identity">
+            <h4 className="modul-print-sub-title">
+              <span className="modul-print-letter">A.</span>
+              <span>Identitas Bahan Ajar</span>
+            </h4>
+            <div className="modul-print-entry-body">
+              <FormalIdentityTable rows={identityRows} />
+            </div>
+          </div>
+
+          <FormalLetterSections startIndex={1} sections={sections} />
+        </div>
+      </div>
+
       <PrintSignature profil={profil} user={user} />
-    </div>
+    </article>
   );
 }
 
@@ -88,36 +169,69 @@ export function LkpdDocument({
   profil?: LembagaProfil;
   user: UserSession;
 }) {
+  const identityRows = [
+    { label: 'Satuan Pendidikan', value: profil?.namaMadrasah || '-' },
+    { label: 'Mata Pelajaran', value: item.mapel || '-' },
+    { label: 'Kelas / Rombel', value: item.kelas || '-' },
+    { label: 'Jenis LKPD', value: item.jenis || '-' },
+    { label: 'Judul / Topik', value: item.judul || '-' },
+    ...(hasDocContent(item.data?.alokasi)
+      ? [{ label: 'Alokasi Waktu', value: item.data?.alokasi || '-' }]
+      : []),
+    { label: 'Tahun Pelajaran', value: docPeriod(profil, item.tahunPelajaran, item.semester) },
+    { label: 'Guru Mata Pelajaran', value: user.nama || '-' },
+  ];
+
+  const sections: FormalSectionEntry[] = [
+    { title: 'Tujuan Pembelajaran', body: item.data?.tujuan || '' },
+    { title: 'Petunjuk Pengerjaan', body: item.deskripsi || '' },
+    { title: 'Alat dan Bahan', body: item.data?.alatBahan || '' },
+    { title: 'Langkah Kerja', body: item.data?.langkahKerja || '' },
+    { title: 'Pertanyaan / Tugas', body: item.data?.pertanyaan || '' },
+    { title: 'Kesimpulan', body: item.data?.kesimpulan || '' },
+    ...(item.tautan ? [{ title: 'Tautan Pendukung', body: item.tautan, plain: true }] : []),
+  ];
+
   return (
-    <div className="print-only text-[var(--text)]">
-      <PrintKop profil={profil} title="Lembar Kerja Peserta Didik (LKPD)" subtitle={item.judul} />
-      <DocIdentity
-        rows={[
-          { label: 'Mata Pelajaran', value: item.mapel },
-          { label: 'Kelas / Rombel', value: item.kelas },
-          { label: 'Jenis LKPD', value: item.jenis },
-          { label: 'Alokasi Waktu', value: item.data?.alokasi || '-' },
-          { label: 'Tahun / Semester', value: docPeriod(profil) },
-          { label: 'Guru Mata Pelajaran', value: user.nama },
-        ]}
+    <article className="print-only modul-print-doc formal-print-doc text-black">
+      <PrintKop
+        profil={profil}
+        title="LEMBAR KERJA PESERTA DIDIK (LKPD)"
+        subtitle={`${(item.mapel || 'MATA PELAJARAN').toUpperCase()} — KELAS ${item.kelas || '-'}`}
       />
-      <DocSections
-        sections={[
-          { title: 'Tujuan Pembelajaran', body: item.data?.tujuan || '' },
-          { title: 'Alat dan Bahan', body: item.data?.alatBahan || '' },
-          { title: 'Langkah Kerja', body: item.data?.langkahKerja || '' },
-          { title: 'Pertanyaan / Tugas', body: item.data?.pertanyaan || '' },
-          { title: 'Kesimpulan', body: item.data?.kesimpulan || '' },
-          { title: 'Petunjuk / Deskripsi', body: item.deskripsi },
-        ]}
-      />
-      {item.tautan ? (
-        <p className="mt-4 text-xs">
-          <span className="font-semibold">Tautan pendukung: </span>
-          {item.tautan}
-        </p>
-      ) : null}
+
+      <div className="modul-print-body">
+        <div className="lkpd-student-box">
+          <div className="lkpd-student-grid">
+            <div className="lkpd-student-row">
+              <span>Nama Peserta Didik / Kelompok</span>
+              <span>:</span>
+              <span className="lkpd-fill-line" />
+            </div>
+            <div className="lkpd-student-row">
+              <span>Kelas / Hari, Tanggal</span>
+              <span>:</span>
+              <span className="lkpd-fill-line" />
+            </div>
+          </div>
+        </div>
+
+        <div className="modul-print-entries">
+          <div className="modul-print-entry modul-print-identity">
+            <h4 className="modul-print-sub-title">
+              <span className="modul-print-letter">A.</span>
+              <span>Identitas LKPD</span>
+            </h4>
+            <div className="modul-print-entry-body">
+              <FormalIdentityTable rows={identityRows} />
+            </div>
+          </div>
+
+          <FormalLetterSections startIndex={1} sections={sections} />
+        </div>
+      </div>
+
       <PrintSignature profil={profil} user={user} />
-    </div>
+    </article>
   );
 }

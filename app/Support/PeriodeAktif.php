@@ -52,6 +52,35 @@ class PeriodeAktif
 
     public static function normalizeSemester(string $semester): string
     {
-        return trim($semester) === 'Genap' ? 'Genap' : self::DEFAULT_SEMESTER;
+        $clean = strtolower(trim($semester));
+
+        return str_contains($clean, 'genap') ? 'Genap' : self::DEFAULT_SEMESTER;
+    }
+
+    /**
+     * Menghitung rentang tanggal kalender (YYYY-MM-DD) untuk tahun pelajaran & semester.
+     * Ganjil: Jul–Des tahun pertama; Genap: Jan–Jun tahun kedua.
+     *
+     * @return array{start:string, end:string}|null
+     */
+    public static function dateRange(string $tahun, string $semester = ''): ?array
+    {
+        if (! preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', trim($tahun), $matches)) {
+            return null;
+        }
+
+        $startYear = (int) $matches[1];
+        $endYear = (int) $matches[2];
+        $sem = strtolower(trim($semester));
+
+        if ($sem !== '' && str_contains($sem, 'genap')) {
+            return ['start' => sprintf('%04d-01-01', $endYear), 'end' => sprintf('%04d-06-30', $endYear)];
+        }
+
+        if ($sem !== '' && str_contains($sem, 'ganjil')) {
+            return ['start' => sprintf('%04d-07-01', $startYear), 'end' => sprintf('%04d-12-31', $startYear)];
+        }
+
+        return ['start' => sprintf('%04d-07-01', $startYear), 'end' => sprintf('%04d-06-30', $endYear)];
     }
 }

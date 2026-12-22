@@ -43,8 +43,8 @@ Route::post('/api/auth/login', [AuthController::class, 'login'])->middleware('th
 Route::post('/api/auth/logout', [AuthController::class, 'logout']);
 Route::get('/api/auth/me', [AuthController::class, 'me']);
 
-Route::prefix('api')->middleware('auth')->group(function () {
-    Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
+Route::prefix('api')->middleware(['auth', 'active'])->group(function () {
+    Route::post('/auth/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:10,1');
     Route::get('/profil-guru', [ProfilGuruController::class, 'show']);
 
     Route::get('/dashboard', [DashboardController::class, 'index']);
@@ -62,8 +62,8 @@ Route::prefix('api')->middleware('auth')->group(function () {
 
     Route::get('/siswa', [SiswaController::class, 'index']);
     Route::post('/siswa', [SiswaController::class, 'store']);
-    Route::put('/siswa/{id}', [SiswaController::class, 'update']);
-    Route::delete('/siswa/{id}', [SiswaController::class, 'destroy']);
+    Route::put('/siswa/{id}', [SiswaController::class, 'update'])->middleware('admin');
+    Route::delete('/siswa/{id}', [SiswaController::class, 'destroy'])->middleware('admin');
 
     Route::get('/presensi', [PresensiController::class, 'index']);
     Route::post('/presensi', [PresensiController::class, 'store']);
@@ -88,7 +88,7 @@ Route::prefix('api')->middleware('auth')->group(function () {
         Route::delete('/'.$module.'/{id}', [DokumenController::class, 'destroy'])->defaults('module', $module);
     }
 
-    Route::post('/uploads', [UploadController::class, 'store']);
+    Route::post('/uploads', [UploadController::class, 'store'])->middleware('throttle:20,1');
     Route::get('/uploads/{folder}/{filename}', [UploadController::class, 'show']);
 
     Route::get('/nilai', [NilaiController::class, 'index']);

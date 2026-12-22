@@ -50,8 +50,8 @@ export function FileUploadField({
   };
 
   return (
-    <div className="space-y-1.5 w-full">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="w-full min-w-0 space-y-1.5">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
         <input
           id={id ?? fallbackId}
           type="text"
@@ -60,10 +60,7 @@ export function FileUploadField({
           placeholder={
             placeholder ?? (kind === 'foto' ? 'https://... atau unggah foto' : 'https://drive.google.com/... atau unggah file')
           }
-          className={
-            inputClassName ??
-            'min-w-[180px] flex-1 min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm'
-          }
+          className={inputClassName ?? 'form-control flex-1'}
         />
         <input
           ref={fileRef}
@@ -78,7 +75,7 @@ export function FileUploadField({
           type="button"
           disabled={uploading}
           onClick={() => fileRef.current?.click()}
-          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
+          className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--border)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 sm:w-auto cursor-pointer"
         >
           {uploading ? (
             <CircleNotch size={15} className="animate-spin" aria-hidden="true" />

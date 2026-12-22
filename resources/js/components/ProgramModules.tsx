@@ -2,15 +2,21 @@
   PEKAN_OPTIONS,
   SEMESTER_MONTHS,
   type ProgramItem,
+  type ProgramKalenderWeek,
+  type ProgramWeekStatus,
   type UserSession,
 } from '@madrasah/shared';
-import { CircleNotch, PencilSimple, Plus, Printer, Trash } from '@phosphor-icons/react';
+import { CircleNotch, Eye, PencilSimple, Plus, Printer, Trash } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
+import { extractPlainText } from '../lib/docTextFormat';
 import { useJadwalGuru, useLembagaProfil, withCurrentOption } from '../lib/useLembagaData';
 import { useConfirm } from './ConfirmDialog';
+import { DocPreviewModal } from './DocPreviewModal';
+import { RichDocContent, RichTextField } from './DocRichEditor';
 import { ModalDialog } from './ModalDialog';
+import { DocIdentity } from './PelaksanaanShared';
 import { PrintKop, PrintSignature } from './PerangkatShared';
 import { TableRowActions } from './TableRowActions';
 
@@ -43,6 +49,61 @@ function todayIndo(): string {
     month: 'long',
     year: 'numeric',
   }).format(new Date());
+}
+
+const WEEK_STATUS_CELL_CLASS: Record<ProgramWeekStatus, string> = {
+  efektif: '',
+  libur: 'prosem-week-libur bg-red-100/85 text-red-700',
+  ujian: 'prosem-week-ujian bg-amber-100/90 text-amber-800',
+  kegiatan: 'prosem-week-kegiatan bg-sky-100/85 text-sky-800',
+  none: 'prosem-week-none bg-[var(--surface-muted)]/80 text-[var(--text-muted)]/50',
+};
+
+const WEEK_STATUS_SHORT: Record<ProgramWeekStatus, string> = {
+  efektif: '',
+  libur: 'L',
+  ujian: 'U',
+  kegiatan: 'K',
+  none: '',
+};
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function formatShortDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return iso || '-';
+  return `${Number(m[3])} ${SHORT_MONTHS[Number(m[2]) - 1] ?? m[2]}`;
+}
+
+function formatAgendaDateRange(start: string, end: string): string {
+  if (!end || end === start) return formatShortDate(start);
+  return `${formatShortDate(start)}–${formatShortDate(end)}`;
+}
+
+function quotaStatusBadge(used: number, quota: number): { label: string; className: string } {
+  if (quota <= 0) {
+    return {
+      label: 'Kuota belum tersedia',
+      className: 'bg-[var(--surface-muted)] text-[var(--text-muted)]',
+    };
+  }
+  const diff = used - quota;
+  if (diff === 0) {
+    return {
+      label: 'Sesuai kuota',
+      className: 'bg-[var(--success-bg)] text-[var(--success)]',
+    };
+  }
+  if (diff < 0) {
+    return {
+      label: `Sisa ${Math.abs(diff)} JP`,
+      className: 'bg-sky-100 text-sky-800',
+    };
+  }
+  return {
+    label: `Lebih ${diff} JP`,
+    className: 'bg-[var(--danger-bg)] text-[var(--danger)]',
+  };
 }
 
 /**
@@ -102,10 +163,26 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
   });
 
   const items = useMemo(() => programQuery.data?.items ?? [], [programQuery.data?.items]);
+  const kalender = programQuery.data?.kalender;
+  const weekLookup = useMemo(() => {
+    const map = new Map<string, ProgramKalenderWeek>();
+    for (const m of kalender?.months ?? []) {
+      for (const w of m.weeks) {
+        map.set(`${m.bulan}-${w.pekan}`, w);
+      }
+    }
+    return map;
+  }, [kalender]);
   const mapelInfo = useMemo(
     () => masterMapel.find((item) => item.nama.toLowerCase() === mapel.trim().toLowerCase()),
     [masterMapel, mapel],
   );
+  const effectiveJpPerPekan =
+    kalender?.jpPerPekan && kalender.jpPerPekan > 0
+      ? kalender.jpPerPekan
+      : mapelInfo && mapelInfo.jjm > 0
+        ? mapelInfo.jjm
+        : 2;
 
   const totalJp = useMemo(() => items.reduce((sum, item) => sum + item.alokasiJp, 0), [items]);
   const ganjilJp = useMemo(
@@ -125,7 +202,21 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ProgramItem | null>(null);
+  const [previewItem, setPreviewItem] = useState<ProgramItem | null>(null);
   const [form, setForm] = useState<ProgramForm>(EMPTY_FORM);
+
+  const selectedFormWeeks = useMemo(() => {
+    let total = 0;
+    let nonEffectiveCount = 0;
+    for (const [bulan, weeks] of Object.entries(form.distribusi)) {
+      for (const pekan of weeks) {
+        total++;
+        const info = weekLookup.get(`${bulan}-${pekan}`);
+        if (info && !info.efektif) nonEffectiveCount++;
+      }
+    }
+    return { total, nonEffectiveCount };
+  }, [form.distribusi, weekLookup]);
 
   const openAdd = () => {
     setEditing(null);
@@ -212,8 +303,8 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
         </h1>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="filter-row-scroll max-sm:mx-auto">
           <select
             aria-label="Tahun Pelajaran"
             title="Tahun Pelajaran"
@@ -283,13 +374,6 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
             )}
           </select>
 
-          {!isJadwalLoading && mapelOptions.length === 0 ? (
-            <span className="text-xs text-[var(--text-muted)]">
-              Pilihan mata pelajaran & kelas mengikuti Jadwal Mengajar pada periode aktif. Minta
-              admin mengatur jadwal terlebih dahulu.
-            </span>
-          ) : null}
-
           {mapelInfo && mapelInfo.jjm > 0 ? (
             <span className="rounded-full bg-[var(--nav-active-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--nav-active-text)]">
               JJM {mapelInfo.jjm} JP/pekan
@@ -297,14 +381,14 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={() => window.print()}
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Cetak</span>
+            <span>Cetak</span>
           </button>
           <button
             type="button"
@@ -313,10 +397,17 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
             className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60 cursor-pointer"
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
-            <span className="max-sm:sr-only">Tambah Tujuan</span>
+            <span>Tambah Tujuan</span>
           </button>
         </div>
       </div>
+
+      {!isJadwalLoading && mapelOptions.length === 0 ? (
+        <p className="no-print text-xs text-[var(--text-muted)] max-sm:text-center">
+          Pilihan mata pelajaran &amp; kelas mengikuti Jadwal Mengajar pada periode aktif. Minta
+          admin mengatur jadwal terlebih dahulu.
+        </p>
+      ) : null}
 
       {programQuery.error ? (
         <p className="no-print rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
@@ -331,7 +422,7 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
           subtitle={`Tahun Pelajaran ${tahun}`}
         />
 
-        <div className="mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
+        <div className="no-print mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
             <div>
               <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -374,60 +465,174 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
           </dl>
         </div>
 
+        <div className="print-only">
+          <DocIdentity
+            rows={[
+              { label: 'Satuan Pendidikan', value: profil?.namaMadrasah || '-' },
+              { label: 'Nama Guru', value: user.nama },
+              { label: 'Mata Pelajaran', value: mapel || '-' },
+              { label: 'Kelas / Fase', value: `${kelas || '-'} / Fase D` },
+              { label: 'Tahun Pelajaran', value: tahun },
+              ...(isProsem ? [{ label: 'Semester', value: semester }] : []),
+              ...(kalender
+                ? [
+                    {
+                      label: 'Pekan & Kuota JP',
+                      value: `${kalender.summary.pekanEfektif} pekan efektif × ${effectiveJpPerPekan} JP = ${kalender.summary.kuotaJp} JP`,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
+
+        {kalender ? (
+          <div className="no-print mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/60 px-3.5 py-2.5 text-xs">
+            {isProsem ? (
+              (() => {
+                const badge = quotaStatusBadge(totalJp, kalender.summary.kuotaJp);
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text)]">
+                      <span className="font-semibold text-[var(--primary)]">
+                        Acuan {kalender.summary.sumber === 'rpe' ? 'RPE & Kalender' : 'Kalender Pendidikan'}:
+                      </span>
+                      <span>
+                        <strong>{kalender.summary.pekanEfektif}</strong> pekan efektif
+                        <span className="text-[var(--text-muted)]">
+                          {' '}
+                          (dari {kalender.summary.jumlahPekan} pekan, {kalender.summary.pekanTidakEfektif} tidak efektif)
+                        </span>
+                      </span>
+                      <span>
+                        Kuota: <strong>{kalender.summary.kuotaJp} JP</strong>{' '}
+                        <span className="text-[var(--text-muted)]">({effectiveJpPerPekan} JP/pekan)</span>
+                      </span>
+                      <span>
+                        Terpakai: <strong>{totalJp} JP</strong>
+                      </span>
+                    </div>
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                      {badge.label}
+                    </span>
+                  </div>
+                );
+              })()
+            ) : (
+              (() => {
+                const totalBadge = quotaStatusBadge(totalJp, kalender.summary.kuotaJp);
+                const ganjilKuota = kalender.ganjil?.kuotaJp ?? 0;
+                const genapKuota = kalender.genap?.kuotaJp ?? 0;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text)]">
+                      <span className="font-semibold text-[var(--primary)]">
+                        Acuan {kalender.summary.sumber === 'rpe' ? 'RPE & Kalender' : 'Kalender Pendidikan'}:
+                      </span>
+                      <span>
+                        Ganjil: <strong>{ganjilJp}</strong> / {ganjilKuota} JP{' '}
+                        <span className="text-[var(--text-muted)]">({kalender.ganjil?.pekanEfektif ?? 0} pkn)</span>
+                      </span>
+                      <span>
+                        Genap: <strong>{genapJp}</strong> / {genapKuota} JP{' '}
+                        <span className="text-[var(--text-muted)]">({kalender.genap?.pekanEfektif ?? 0} pkn)</span>
+                      </span>
+                      <span>
+                        Total: <strong>{totalJp}</strong> / {kalender.summary.kuotaJp} JP{' '}
+                        <span className="text-[var(--text-muted)]">({effectiveJpPerPekan} JP/pekan)</span>
+                      </span>
+                    </div>
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${totalBadge.className}`}>
+                      {totalBadge.label}
+                    </span>
+                  </div>
+                );
+              })()
+            )}
+          </div>
+        ) : null}
+
         {programQuery.isLoading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-[var(--text-muted)]">
             <CircleNotch size={18} weight="bold" className="animate-spin" aria-hidden="true" />
             Memuat program...
           </div>
         ) : isProsem ? (
-          <div className="table-wrapper rounded-lg border border-[var(--border-subtle)]">
-            <table className="program-matrix w-full min-w-[880px] border-collapse text-left text-[10px] sm:text-xs">
-              <thead className="bg-[var(--surface-muted)] text-[13px] font-normal text-[var(--text-muted)]">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Tabel Program Semester"
+            className="table-wrapper rounded-lg border border-[var(--border-subtle)]"
+          >
+            <table className="program-matrix w-full min-w-[960px] border-collapse text-left text-[10px] sm:text-[11px] leading-snug">
+              <colgroup className="print-colgroup">
+                {[
+                  '3%',
+                  '8%',
+                  '30%',
+                  '12%',
+                  '4%',
+                  ...months.flatMap((bulan) => PEKAN_OPTIONS.map(() => '1.3%')),
+                  '10.5%',
+                  '0%',
+                ].map((width, index) => (
+                  <col key={index} style={{ width }} />
+                ))}
+              </colgroup>
+              <thead className="bg-[var(--surface-muted)] text-[11px] font-medium text-[var(--text-muted)]">
                 <tr>
-                  <th rowSpan={2} className="w-8 border border-[var(--border-subtle)] px-1 py-2 text-center">
+                  <th rowSpan={2} className="w-7 border border-[var(--border-subtle)] px-1 py-1.5 text-center">
                     No
                   </th>
-                  <th rowSpan={2} className="w-24 border border-[var(--border-subtle)] px-2 py-2">
+                  <th rowSpan={2} className="w-[74px] border border-[var(--border-subtle)] px-1.5 py-1.5">
                     Elemen
                   </th>
-                  <th rowSpan={2} className="border border-[var(--border-subtle)] px-2 py-2">
+                  <th
+                    rowSpan={2}
+                    className="min-w-[260px] border border-[var(--border-subtle)] px-1.5 py-1.5"
+                  >
                     Tujuan Pembelajaran
                   </th>
-                  <th rowSpan={2} className="w-32 border border-[var(--border-subtle)] px-2 py-2">
+                  <th rowSpan={2} className="w-[150px] border border-[var(--border-subtle)] px-1.5 py-1.5">
                     Materi Pokok
                   </th>
-                  <th rowSpan={2} className="w-12 border border-[var(--border-subtle)] px-1 py-2 text-center">
+                  <th rowSpan={2} className="w-8 border border-[var(--border-subtle)] px-1 py-1.5 text-center">
                     JP
                   </th>
                   {months.map((bulan) => (
                     <th
                       key={bulan}
                       colSpan={PEKAN_OPTIONS.length}
-                      className="border border-[var(--border-subtle)] px-1 py-1.5 text-center"
+                      className="prosem-month-th border border-[var(--border-subtle)] px-0.5 py-1 text-center"
                     >
                       {bulan}
                     </th>
                   ))}
-                  <th rowSpan={2} className="w-24 border border-[var(--border-subtle)] px-2 py-2">
+                  <th rowSpan={2} className="w-[110px] border border-[var(--border-subtle)] px-1.5 py-1.5">
                     Keterangan
                   </th>
                   <th
                     rowSpan={2}
-                    className="no-print w-10 border border-[var(--border-subtle)] px-1 py-2 text-center"
+                    className="no-print w-9 border border-[var(--border-subtle)] px-1 py-1.5 text-center"
                   >
                     Aksi
                   </th>
                 </tr>
                 <tr>
                   {months.map((bulan) =>
-                    PEKAN_OPTIONS.map((pekan) => (
-                      <th
-                        key={`${bulan}-${pekan}`}
-                        className="w-6 border border-[var(--border-subtle)] px-0.5 py-1 text-center font-medium"
-                      >
-                        {pekan}
-                      </th>
-                    )),
+                    PEKAN_OPTIONS.map((pekan) => {
+                      const info = weekLookup.get(`${bulan}-${pekan}`);
+                      const status = info?.status ?? 'efektif';
+                      return (
+                        <th
+                          key={`${bulan}-${pekan}`}
+                          title={info ? `${bulan} Pekan ${pekan}: ${info.label}` : `${bulan} Pekan ${pekan}`}
+                          className={`prosem-week-cell border border-[var(--border-subtle)] py-0.5 text-center font-medium ${WEEK_STATUS_CELL_CLASS[status]}`}
+                        >
+                          {pekan}
+                        </th>
+                      );
+                    }),
                   )}
                 </tr>
               </thead>
@@ -445,38 +650,57 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
                 ) : (
                   items.map((item, index) => (
                     <tr key={item.id} className="align-top hover:bg-[var(--surface-muted)]/70">
-                      <td className="border border-[var(--border-subtle)] px-1 py-1.5 text-center">
+                      <td className="border border-[var(--border-subtle)] px-1 py-1 text-center">
                         {index + 1}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-1.5">
+                      <td className="border border-[var(--border-subtle)] px-1.5 py-1">
                         {item.elemen || '-'}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-1.5 font-medium">
-                        {item.tujuanPembelajaran}
+                      <td className="border border-[var(--border-subtle)] px-1.5 py-1 font-medium">
+                        <RichDocContent
+                          value={item.tujuanPembelajaran}
+                          className="doc-rich-table"
+                          fallback="-"
+                        />
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-1.5">
+                      <td className="border border-[var(--border-subtle)] px-1.5 py-1">
                         {item.materiPokok || '-'}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-1 py-1.5 text-center font-normal">
+                      <td className="border border-[var(--border-subtle)] px-1 py-1 text-center font-normal">
                         {item.alokasiJp}
                       </td>
                       {months.map((bulan) =>
-                        PEKAN_OPTIONS.map((pekan) => (
-                          <td
-                            key={`${item.id}-${bulan}-${pekan}`}
-                            className="border border-[var(--border-subtle)] px-0.5 py-1.5 text-center text-[var(--primary)]"
-                          >
-                            {(item.distribusi[bulan] ?? []).includes(pekan) ? '✓' : ''}
-                          </td>
-                        )),
+                        PEKAN_OPTIONS.map((pekan) => {
+                          const info = weekLookup.get(`${bulan}-${pekan}`);
+                          const status = info?.status ?? 'efektif';
+                          const checked = (item.distribusi[bulan] ?? []).includes(pekan);
+                          const blockMark = !checked && status !== 'efektif' ? WEEK_STATUS_SHORT[status] : '';
+                          return (
+                            <td
+                              key={`${item.id}-${bulan}-${pekan}`}
+                              title={info ? `${bulan} Pekan ${pekan}: ${info.label}` : undefined}
+                              className={`prosem-week-cell border border-[var(--border-subtle)] py-1 text-center ${
+                                status !== 'efektif' ? WEEK_STATUS_CELL_CLASS[status] : 'text-[var(--primary)]'
+                              }`}
+                            >
+                              {checked ? '✓' : blockMark ? <span className="text-[9px] font-semibold opacity-75">{blockMark}</span> : ''}
+                            </td>
+                          );
+                        }),
                       )}
-                      <td className="border border-[var(--border-subtle)] px-2 py-1.5">
+                      <td className="border border-[var(--border-subtle)] px-1.5 py-1">
                         {item.keterangan || '-'}
                       </td>
-                      <td className="no-print border border-[var(--border-subtle)] px-1 py-1.5 text-center">
+                      <td className="no-print border border-[var(--border-subtle)] px-0.5 py-1 text-center">
                         <TableRowActions
-                          label={`Aksi ${item.tujuanPembelajaran}`}
+                          compact
+                          label={`Aksi ${extractPlainText(item.tujuanPembelajaran)}`}
                           actions={[
+                            {
+                              label: 'Lihat',
+                              icon: <Eye size={15} aria-hidden="true" />,
+                              onSelect: () => setPreviewItem(item),
+                            },
                             {
                               label: 'Edit',
                               icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -500,49 +724,13 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
                               onSelect: async () => {
                                 const yakin = await confirm({
                                   title: 'Hapus tujuan pembelajaran?',
-                                  description: `“${item.tujuanPembelajaran}” akan dihapus dari Program Semester.`,
+                                  description: `“${extractPlainText(item.tujuanPembelajaran)}” akan dihapus dari Program Semester.`,
                                 });
                                 if (yakin) delMut.mutate(item.id);
                               },
                             },
                           ]}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openEdit(item)}
-                            aria-label={`Edit ${item.tujuanPembelajaran}`}
-                            title="Edit"
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 text-[11px] font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-                          >
-                            <PencilSimple size={13} aria-hidden="true" />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const yakin = await confirm({
-                                title: 'Hapus tujuan pembelajaran?',
-                                description: `“${item.tujuanPembelajaran}” akan dihapus dari Program Semester.`,
-                              });
-                              if (yakin) delMut.mutate(item.id);
-                            }}
-                            aria-label={`Hapus ${item.tujuanPembelajaran}`}
-                            title="Hapus"
-                            disabled={delMut.isPending}
-                            className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-                          >
-                            {delMut.isPending && delMut.variables === item.id ? (
-                              <CircleNotch
-                                size={13}
-                                weight="bold"
-                                className="animate-spin"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Trash size={13} aria-hidden="true" />
-                            )}
-                          </button>
-                        </TableRowActions>
+                        />
                       </td>
                     </tr>
                   ))
@@ -553,45 +741,59 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
                   <tr>
                     <td
                       colSpan={4}
-                      className="border border-[var(--border-subtle)] px-2 py-2 text-right"
+                      className="border border-[var(--border-subtle)] px-1.5 py-1.5 text-right"
                     >
                       Jumlah
                     </td>
-                    <td className="border border-[var(--border-subtle)] px-1 py-2 text-center text-[var(--primary)]">
+                    <td className="border border-[var(--border-subtle)] px-1 py-1.5 text-center text-[var(--primary)]">
                       {totalJp}
                     </td>
                     <td
                       colSpan={months.length * PEKAN_OPTIONS.length + 1}
-                      className="border border-[var(--border-subtle)] px-2 py-2 text-[var(--text-muted)]"
+                      className="border border-[var(--border-subtle)] px-1.5 py-1.5 text-[var(--text-muted)]"
                     >
                       Total alokasi {totalJp} JP
-                      {mapelInfo && mapelInfo.jjm > 0
-                        ? ` · JJM ${mapelInfo.jjm} JP/pekan`
-                        : ''}
+                      {kalender
+                        ? ` / kuota ${kalender.summary.kuotaJp} JP (${kalender.summary.pekanEfektif} pekan efektif × ${effectiveJpPerPekan} JP)`
+                        : mapelInfo && mapelInfo.jjm > 0
+                          ? ` · JJM ${mapelInfo.jjm} JP/pekan`
+                          : ''}
                     </td>
-                    <td className="no-print border border-[var(--border-subtle)] px-1 py-2" />
+                    <td className="no-print border border-[var(--border-subtle)] px-0.5 py-1.5" />
                   </tr>
                 </tfoot>
               ) : null}
             </table>
           </div>
         ) : (
-          <div className="table-wrapper rounded-lg border border-[var(--border-subtle)]">
-            <table className="w-full border-collapse text-left text-[10px] sm:text-xs">
-              <thead className="bg-[var(--surface-muted)] text-[13px] font-normal text-[var(--text-muted)]">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Tabel Program Tahunan"
+            className="table-wrapper rounded-lg border border-[var(--border-subtle)]"
+          >
+            <table className="w-full border-collapse text-left text-[10px] sm:text-[11.5px] leading-snug">
+              <colgroup className="print-colgroup">
+                {['5%', '14%', '29%', '15%', '10%', '9%', '18%', '0%'].map((width, index) => (
+                  <col key={index} style={{ width }} />
+                ))}
+              </colgroup>
+              <thead className="bg-[var(--surface-muted)] text-[11.5px] font-medium text-[var(--text-muted)]">
                 <tr>
-                  <th className="w-9 border border-[var(--border-subtle)] px-1 py-2 text-center">No</th>
-                  <th className="w-28 border border-[var(--border-subtle)] px-2 py-2">Elemen</th>
-                  <th className="border border-[var(--border-subtle)] px-2 py-2">Tujuan Pembelajaran</th>
-                  <th className="w-36 border border-[var(--border-subtle)] px-2 py-2">Materi Pokok</th>
-                  <th className="w-20 border border-[var(--border-subtle)] px-2 py-2 text-center">
+                  <th className="w-8 border border-[var(--border-subtle)] px-1 py-1.5 text-center">No</th>
+                  <th className="w-24 border border-[var(--border-subtle)] px-2 py-1.5">Elemen</th>
+                  <th className="min-w-[260px] border border-[var(--border-subtle)] px-2 py-1.5">
+                    Tujuan Pembelajaran
+                  </th>
+                  <th className="w-36 border border-[var(--border-subtle)] px-2 py-1.5">Materi Pokok</th>
+                  <th className="w-16 border border-[var(--border-subtle)] px-1.5 py-1.5 text-center">
                     Semester
                   </th>
-                  <th className="w-16 border border-[var(--border-subtle)] px-2 py-2 text-center">
+                  <th className="w-16 border border-[var(--border-subtle)] px-1.5 py-1.5 text-center">
                     Alokasi JP
                   </th>
-                  <th className="w-28 border border-[var(--border-subtle)] px-2 py-2">Keterangan</th>
-                  <th className="no-print w-10 border border-[var(--border-subtle)] px-1 py-2 text-center">
+                  <th className="w-28 border border-[var(--border-subtle)] px-2 py-1.5">Keterangan</th>
+                  <th className="no-print w-10 border border-[var(--border-subtle)] px-1 py-1.5 text-center">
                     Aksi
                   </th>
                 </tr>
@@ -610,31 +812,41 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
                 ) : (
                   items.map((item, index) => (
                     <tr key={item.id} className="align-top hover:bg-[var(--surface-muted)]/70">
-                      <td className="border border-[var(--border-subtle)] px-1 py-2 text-center">
+                      <td className="border border-[var(--border-subtle)] px-1 py-1.5 text-center">
                         {index + 1}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-2">
+                      <td className="border border-[var(--border-subtle)] px-2 py-1.5">
                         {item.elemen || '-'}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-2 font-medium">
-                        {item.tujuanPembelajaran}
+                      <td className="border border-[var(--border-subtle)] px-2 py-1.5 font-medium">
+                        <RichDocContent
+                          value={item.tujuanPembelajaran}
+                          className="doc-rich-table"
+                          fallback="-"
+                        />
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-2">
+                      <td className="border border-[var(--border-subtle)] px-2 py-1.5">
                         {item.materiPokok || '-'}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-2 text-center">
+                      <td className="border border-[var(--border-subtle)] px-1.5 py-1.5 text-center">
                         {item.semesterItem || '-'}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-2 text-center font-normal">
+                      <td className="border border-[var(--border-subtle)] px-1.5 py-1.5 text-center font-normal">
                         {item.alokasiJp}
                       </td>
-                      <td className="border border-[var(--border-subtle)] px-2 py-2">
+                      <td className="border border-[var(--border-subtle)] px-2 py-1.5">
                         {item.keterangan || '-'}
                       </td>
-                      <td className="no-print border border-[var(--border-subtle)] px-1 py-2 text-center">
+                      <td className="no-print border border-[var(--border-subtle)] px-1 py-1.5 text-center">
                         <TableRowActions
-                          label={`Aksi ${item.tujuanPembelajaran}`}
+                          compact
+                          label={`Aksi ${extractPlainText(item.tujuanPembelajaran)}`}
                           actions={[
+                            {
+                              label: 'Lihat',
+                              icon: <Eye size={15} aria-hidden="true" />,
+                              onSelect: () => setPreviewItem(item),
+                            },
                             {
                               label: 'Edit',
                               icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -658,49 +870,13 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
                               onSelect: async () => {
                                 const yakin = await confirm({
                                   title: 'Hapus tujuan pembelajaran?',
-                                  description: `“${item.tujuanPembelajaran}” akan dihapus dari Program Tahunan.`,
+                                  description: `“${extractPlainText(item.tujuanPembelajaran)}” akan dihapus dari Program Tahunan.`,
                                 });
                                 if (yakin) delMut.mutate(item.id);
                               },
                             },
                           ]}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openEdit(item)}
-                            aria-label={`Edit ${item.tujuanPembelajaran}`}
-                            title="Edit"
-                            className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 text-[11px] font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-                          >
-                            <PencilSimple size={13} aria-hidden="true" />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const yakin = await confirm({
-                                title: 'Hapus tujuan pembelajaran?',
-                                description: `“${item.tujuanPembelajaran}” akan dihapus dari Program Tahunan.`,
-                              });
-                              if (yakin) delMut.mutate(item.id);
-                            }}
-                            aria-label={`Hapus ${item.tujuanPembelajaran}`}
-                            title="Hapus"
-                            disabled={delMut.isPending}
-                            className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-                          >
-                            {delMut.isPending && delMut.variables === item.id ? (
-                              <CircleNotch
-                                size={13}
-                                weight="bold"
-                                className="animate-spin"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <Trash size={13} aria-hidden="true" />
-                            )}
-                          </button>
-                        </TableRowActions>
+                        />
                       </td>
                     </tr>
                   ))
@@ -719,7 +895,9 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
                       {totalJp}
                     </td>
                     <td className="border border-[var(--border-subtle)] px-2 py-2 text-[var(--text-muted)]">
-                      Ganjil {ganjilJp} JP · Genap {genapJp} JP
+                      Ganjil {ganjilJp}
+                      {kalender?.ganjil ? `/${kalender.ganjil.kuotaJp}` : ''} JP · Genap {genapJp}
+                      {kalender?.genap ? `/${kalender.genap.kuotaJp}` : ''} JP
                     </td>
                     <td className="no-print border border-[var(--border-subtle)] px-1 py-2" />
                   </tr>
@@ -729,12 +907,53 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
           </div>
         )}
 
+        {isProsem && kalender ? (
+          <div className="prosem-legend mt-3 space-y-1.5 text-[11px] text-[var(--text-muted)] print:mt-2 print:text-[8pt] print:text-black">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-semibold text-[var(--text)] print:text-black">Keterangan Pekan:</span>
+              <span className="inline-flex items-center gap-1">
+                <span className="prosem-swatch prosem-week-libur inline-flex h-4 w-4 items-center justify-center rounded border border-red-300 bg-red-100 text-[9px] font-bold text-red-700">
+                  L
+                </span>
+                <span>Libur / Cuti</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="prosem-swatch prosem-week-ujian inline-flex h-4 w-4 items-center justify-center rounded border border-amber-300 bg-amber-100 text-[9px] font-bold text-amber-800">
+                  U
+                </span>
+                <span>Ujian / ASAS</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="prosem-swatch prosem-week-kegiatan inline-flex h-4 w-4 items-center justify-center rounded border border-sky-300 bg-sky-100 text-[9px] font-bold text-sky-800">
+                  K
+                </span>
+                <span>Kegiatan Madrasah</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="prosem-swatch prosem-week-none inline-block h-4 w-4 rounded border border-[var(--border-subtle)] bg-[var(--surface-muted)]" />
+                <span>Pekan ke-5 tidak ada</span>
+              </span>
+            </div>
+            {(kalender.agendas?.length ?? 0) > 0 ? (
+              <p className="leading-snug">
+                <span className="font-semibold text-[var(--text)] print:text-black">
+                  Agenda Kalender Pendidikan:{' '}
+                </span>
+                {kalender.agendas!
+                  .map((a) => `${formatAgendaDateRange(a.tanggalMulai, a.tanggalSelesai)} (${a.judul})`)
+                  .join(' · ')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <PrintSignature profil={profil} user={user} />
       </section>
 
       <ModalDialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
+        size={isProsem ? 'lg' : 'md'}
         title={
           editing
             ? `Edit Tujuan — ${programTitle}`
@@ -749,141 +968,253 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
           className="space-y-4"
         >
           {saveMut.error ? (
-            <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p>
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
           ) : null}
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-40 sm:shrink-0">Elemen</span>
-            <input
-              value={form.elemen}
-              onChange={(e) => setForm({ ...form, elemen: e.target.value })}
-              placeholder="Contoh: Bilangan dan Operasinya"
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            />
-          </label>
+          <div className="form-grid-2">
+            <label className="form-field">
+              <span className="form-label">Elemen</span>
+              <input
+                value={form.elemen}
+                onChange={(e) => setForm({ ...form, elemen: e.target.value })}
+                placeholder="Contoh: Al-Qur'an / Hadis / Tajwid"
+                className="form-control"
+              />
+            </label>
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-40 sm:shrink-0 sm:pt-2.5">
-              Tujuan Pembelajaran *
-            </span>
-            <textarea
-              required
-              rows={3}
-              value={form.tujuanPembelajaran}
-              onChange={(e) => setForm({ ...form, tujuanPembelajaran: e.target.value })}
-              placeholder="Contoh: Peserta didik dapat menyelesaikan operasi hitung bilangan bulat."
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm sm:flex-1"
-            />
-          </label>
+            <label className="form-field">
+              <span className="form-label">Alokasi JP *</span>
+              <input
+                type="number"
+                required
+                min={0}
+                max={200}
+                value={form.alokasiJp}
+                onChange={(e) => setForm({ ...form, alokasiJp: Number(e.target.value) })}
+                className="form-control"
+              />
+            </label>
+          </div>
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-40 sm:shrink-0">Materi Pokok</span>
-            <input
-              value={form.materiPokok}
-              onChange={(e) => setForm({ ...form, materiPokok: e.target.value })}
-              placeholder="Contoh: Operasi bilangan bulat"
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            />
-          </label>
+          <RichTextField
+            label="Tujuan Pembelajaran *"
+            required
+            rows={3}
+            value={form.tujuanPembelajaran}
+            onChange={(val) => setForm({ ...form, tujuanPembelajaran: val })}
+            placeholder="Contoh: Peserta didik dapat menyelesaikan operasi hitung bilangan bulat."
+          />
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-40 sm:shrink-0">Alokasi JP *</span>
-            <input
-              type="number"
-              required
-              min={0}
-              max={200}
-              value={form.alokasiJp}
-              onChange={(e) => setForm({ ...form, alokasiJp: Number(e.target.value) })}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            />
-          </label>
+          <div className="form-grid-2">
+            <label className="form-field">
+              <span className="form-label">Materi Pokok</span>
+              <input
+                value={form.materiPokok}
+                onChange={(e) => setForm({ ...form, materiPokok: e.target.value })}
+                placeholder="Contoh: Operasi bilangan bulat"
+                className="form-control"
+              />
+            </label>
+
+            {!isProsem ? (
+              <label className="form-field">
+                <span className="form-label">Ditempatkan di Semester</span>
+                <select
+                  value={form.semesterItem}
+                  onChange={(e) =>
+                    setForm({ ...form, semesterItem: e.target.value as ProgramForm['semesterItem'] })
+                  }
+                  className="form-control"
+                >
+                  <option value="Ganjil">Ganjil</option>
+                  <option value="Genap">Genap</option>
+                  <option value="">Belum ditentukan</option>
+                </select>
+              </label>
+            ) : (
+              <label className="form-field">
+                <span className="form-label">Keterangan</span>
+                <input
+                  value={form.keterangan}
+                  onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
+                  placeholder="Contoh: Bab 1 / Asesmen sumatif"
+                  className="form-control"
+                />
+              </label>
+            )}
+          </div>
 
           {!isProsem ? (
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-40 sm:shrink-0">
-                Ditempatkan di Semester
-              </span>
-              <select
-                value={form.semesterItem}
-                onChange={(e) =>
-                  setForm({ ...form, semesterItem: e.target.value as ProgramForm['semesterItem'] })
-                }
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              >
-                <option value="Ganjil">Ganjil</option>
-                <option value="Genap">Genap</option>
-                <option value="">Belum ditentukan</option>
-              </select>
+            <label className="form-field">
+              <span className="form-label">Keterangan</span>
+              <input
+                value={form.keterangan}
+                onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
+                placeholder="Contoh: Bab 1 / Asesmen sumatif"
+                className="form-control"
+              />
             </label>
           ) : (
-            <div className="space-y-2">
-              <span className="block text-xs font-semibold text-[var(--text-muted)]">
-                Pekan Pelaksanaan
-              </span>
-              <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)]">
-                <table className="w-full min-w-[360px] text-[11px]">
+            <div className="form-field">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="form-label">Pekan Pelaksanaan (mengacu Kalender Pendidikan)</span>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  Dipilih <strong>{selectedFormWeeks.total}</strong> pekan (≈{' '}
+                  <strong>{selectedFormWeeks.total * effectiveJpPerPekan} JP</strong>)
+                </span>
+              </div>
+              {selectedFormWeeks.nonEffectiveCount > 0 ? (
+                <p className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+                  Perhatian: {selectedFormWeeks.nonEffectiveCount} pekan yang dicentang bertepatan
+                  dengan pekan tidak efektif di Kalender Pendidikan (Libur / ASAS / Kegiatan).
+                </p>
+              ) : null}
+              <div className="overflow-x-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface)]">
+                <table className="w-full min-w-[360px] text-xs">
                   <thead className="bg-[var(--surface-muted)] text-[var(--text-muted)]">
                     <tr>
-                      <th className="px-2 py-1.5 text-left font-normal">Bulan</th>
+                      <th className="px-3 py-2 text-left font-semibold">Bulan</th>
                       {PEKAN_OPTIONS.map((pekan) => (
-                        <th key={pekan} className="px-1 py-1.5 text-center font-normal">
-                          {pekan}
+                        <th key={pekan} className="px-1.5 py-2 text-center font-semibold">
+                          P{pekan}
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {months.map((bulan) => (
-                      <tr key={bulan} className="border-t border-[var(--border-subtle)]">
-                        <td className="px-2 py-1 text-[var(--text)]">{bulan}</td>
-                        {PEKAN_OPTIONS.map((pekan) => (
-                          <td key={pekan} className="px-1 py-1 text-center">
-                            <input
-                              type="checkbox"
-                              checked={(form.distribusi[bulan] ?? []).includes(pekan)}
-                              onChange={() => togglePekan(bulan, pekan)}
-                              aria-label={`${bulan} pekan ${pekan}`}
-                              className="h-4 w-4 accent-[var(--primary)] cursor-pointer"
-                            />
+                    {months.map((bulan) => {
+                      const monthMeta = kalender?.months?.find((m) => m.bulan === bulan);
+                      return (
+                        <tr key={bulan} className="border-t border-[var(--border-subtle)] hover:bg-[var(--surface-muted)]/60">
+                          <td className="px-3 py-2 font-medium text-[var(--text)]">
+                            <div>{bulan}</div>
+                            {monthMeta ? (
+                              <div className="text-[10px] font-normal text-[var(--text-muted)]">
+                                {monthMeta.pekanEfektif}/{monthMeta.jumlahPekan} pekan efektif
+                              </div>
+                            ) : null}
                           </td>
-                        ))}
-                      </tr>
-                    ))}
+                          {PEKAN_OPTIONS.map((pekan) => {
+                            const info = weekLookup.get(`${bulan}-${pekan}`);
+                            const status = info?.status ?? 'efektif';
+                            const disabled = status === 'none';
+                            const checked = (form.distribusi[bulan] ?? []).includes(pekan);
+                            return (
+                              <td
+                                key={pekan}
+                                title={info ? `${bulan} Pekan ${pekan}: ${info.label}` : undefined}
+                                className={`px-1.5 py-1.5 text-center ${
+                                  status !== 'efektif' ? WEEK_STATUS_CELL_CLASS[status] : ''
+                                }`}
+                              >
+                                {disabled ? (
+                                  <span className="text-[11px] text-[var(--text-muted)]/60">—</span>
+                                ) : (
+                                  <div className="flex flex-col items-center gap-0.5">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => togglePekan(bulan, pekan)}
+                                      aria-label={`${bulan} pekan ${pekan}${info && !info.efektif ? ` (${info.label})` : ''}`}
+                                      className="h-4 w-4 accent-[var(--primary)] cursor-pointer"
+                                    />
+                                    {status !== 'efektif' ? (
+                                      <span className="text-[9px] font-bold leading-none">
+                                        {WEEK_STATUS_SHORT[status]}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Kode warna: <strong>L</strong> = Libur/Cuti, <strong>U</strong> = Ujian/ASAS,{' '}
+                <strong>K</strong> = Kegiatan Madrasah, <strong>—</strong> = tidak ada pekan ke-5.
+              </p>
             </div>
           )}
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-40 sm:shrink-0">Keterangan</span>
-            <input
-              value={form.keterangan}
-              onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
-              placeholder="Contoh: Asesmen sumatif"
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            />
-          </label>
-
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending || !mapel || !kelas}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60 cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60 cursor-pointer"
             >
               {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={isProsem ? 'Pratinjau Program Semester' : 'Pratinjau Program Tahunan'}
+        subtitle={`${mapel || '-'} · Kelas ${kelas || '-'} · ${tahun}${isProsem ? ` · Semester ${semester}` : ''}`}
+        meta={
+          previewItem
+            ? [
+                { label: 'Elemen', value: previewItem.elemen || '-' },
+                { label: 'Materi Pokok', value: previewItem.materiPokok || '-' },
+                { label: 'Alokasi Waktu', value: `${previewItem.alokasiJp} JP` },
+                ...(!isProsem
+                  ? [{ label: 'Semester', value: previewItem.semesterItem || '-' }]
+                  : []),
+              ]
+            : []
+        }
+        sections={
+          previewItem
+            ? [
+                {
+                  fields: [
+                    {
+                      label: 'Tujuan Pembelajaran',
+                      value: previewItem.tujuanPembelajaran,
+                      rich: true,
+                    },
+                    ...(isProsem
+                      ? [
+                          {
+                            label: 'Distribusi Pekan',
+                            value:
+                              months
+                                .map((bulan) => {
+                                  const weeks = previewItem.distribusi[bulan] ?? [];
+                                  return weeks.length > 0
+                                    ? `${bulan}: Pekan ${weeks.join(', ')}`
+                                    : null;
+                                })
+                                .filter(Boolean)
+                                .join(' · ') || 'Belum diatur',
+                          },
+                        ]
+                      : []),
+                    { label: 'Keterangan', value: previewItem.keterangan || '-' },
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={previewItem ? () => openEdit(previewItem) : undefined}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }

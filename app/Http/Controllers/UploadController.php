@@ -59,8 +59,21 @@ class UploadController extends Controller
             ], 422);
         }
 
+        if ($kind === 'foto') {
+            $realPath = $file->getRealPath();
+            $imageInfo = is_string($realPath) && $realPath !== '' ? @getimagesize($realPath) : false;
+            if ($imageInfo === false || ! in_array($imageInfo['mime'] ?? '', self::IMAGE_MIMES, true)) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'File gambar tidak valid atau rusak.',
+                ], 422);
+            }
+        }
+
         $ext = strtolower((string) $file->getClientOriginalExtension());
-        $safeName = Str::uuid()->toString().($ext !== '' ? '.'.$ext : '');
+        $uuid = Str::uuid()->toString();
+        $ownerPrefix = $kind === 'dokumen' ? sprintf('u%d-', (int) $request->user()->id) : '';
+        $safeName = $ownerPrefix.$uuid.($ext !== '' ? '.'.$ext : '');
         $folder = $kind === 'foto' ? 'foto' : 'dokumen';
         $relativePath = "uploads/{$folder}/{$safeName}";
 
@@ -74,7 +87,7 @@ class UploadController extends Controller
         ], 201);
     }
 
-    public function show(string $folder, string $filename): StreamedResponse|JsonResponse
+    public function show(Request $request, string $folder, string $filename): StreamedResponse|JsonResponse
     {
         if (! in_array($folder, ['foto', 'dokumen'], true)) {
             return response()->json(['ok' => false, 'message' => 'Folder tidak valid.'], 404);
@@ -82,6 +95,14 @@ class UploadController extends Controller
 
         if (! preg_match('/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|pdf|doc|docx|ppt|pptx|xls|xlsx)$/i', $filename)) {
             return response()->json(['ok' => false, 'message' => 'Nama file tidak valid.'], 404);
+        }
+
+        if ($folder === 'dokumen' && preg_match('/^u(\d+)-/', $filename, $matches)) {
+            $ownerId = (int) $matches[1];
+            $user = $request->user();
+            if (! $user || (! $user->isAdmin() && (int) $user->id !== $ownerId)) {
+                return response()->json(['ok' => false, 'message' => 'Anda tidak memiliki izin mengakses dokumen ini.'], 403);
+            }
         }
 
         $path = "uploads/{$folder}/{$filename}";
@@ -96,6 +117,7 @@ class UploadController extends Controller
 
         return $disk->response($path, $filename, [
             'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
             'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
         ]);
     }

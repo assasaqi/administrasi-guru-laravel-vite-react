@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Api;
+use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +92,25 @@ class GuruAccountController extends Controller
         }
 
         $role = $data['role'] ?? 'guru';
+        $status = $data['status'] ?? 'Aktif';
+
+        /** @var User $current */
+        $current = $request->user();
+        if ($userId === (int) $current->id) {
+            if ($role !== 'admin') {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Tidak dapat menurunkan role akun yang sedang login.',
+                ], 400);
+            }
+            if ($status === 'Nonaktif') {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Tidak dapat menonaktifkan akun yang sedang login.',
+                ], 400);
+            }
+        }
+
         // Jabatan yang diubah manual di Daftar Guru dipertahankan; hanya
         // pergantian role yang mengganti jabatan ke nilai bakunya.
         $roleChanged = strtolower(trim((string) $existing->role)) !== $role;
@@ -104,7 +124,7 @@ class GuruAccountController extends Controller
             'mapel' => $data['mapel'] ?? '-',
             'role' => $role,
             'jabatan' => $jabatan,
-            'status' => $data['status'] ?? 'Aktif',
+            'status' => $status,
         ];
 
         $password = (string) ($data['password'] ?? '');
@@ -150,6 +170,13 @@ class GuruAccountController extends Controller
             DB::table('data_guru')->where('id', $guru->id)->update($guruValues);
         });
 
+        if ($password !== '' || $status === 'Nonaktif' || $roleChanged) {
+            UserSessions::revoke(
+                $userId,
+                $userId === (int) $current->id ? $request->session()->getId() : null,
+            );
+        }
+
         return response()->json([
             'ok' => true,
             'message' => 'Akun pengguna berhasil diperbarui.',
@@ -173,6 +200,7 @@ class GuruAccountController extends Controller
         }
 
         DB::table('users')->where('id', $userId)->delete();
+        UserSessions::revoke($userId);
 
         return response()->json([
             'ok' => true,

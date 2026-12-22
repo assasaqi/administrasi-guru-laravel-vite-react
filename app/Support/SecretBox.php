@@ -10,7 +10,10 @@ final class SecretBox
 {
     private static function key(): string
     {
-        $raw = (string) (config('madrasah.secret') ?: 'madrasah-default-key');
+        $raw = trim((string) config('madrasah.secret', ''));
+        if ($raw === '') {
+            throw new \RuntimeException('Kunci enkripsi MADRASAH_SECRET belum dikonfigurasi.');
+        }
 
         return hash('sha256', $raw, true);
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Support\Api;
 use App\Support\Passwords;
+use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -141,6 +142,8 @@ class AuthController extends Controller
         }
 
         $user->forceFill(['password_hash' => Hash::make($data['newPassword'])])->save();
+        $request->session()->regenerate();
+        UserSessions::revoke((int) $user->id, $request->session()->getId());
 
         return response()->json([
             'ok' => true,

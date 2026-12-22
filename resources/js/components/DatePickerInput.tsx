@@ -236,7 +236,7 @@ export function DatePickerInput({
           }
           setOpen((prev) => !prev);
         }}
-        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-left text-sm transition-colors hover:border-[var(--border)] focus-visible:outline-2 focus-visible:outline-[var(--primary)] cursor-pointer ${className}`}
+        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-left text-sm transition-colors hover:border-[var(--border)] focus-visible:outline-2 focus-visible:outline-[var(--primary)] cursor-pointer ${className}`}
       >
         <span className={displayText ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}>
           {displayText || placeholder}

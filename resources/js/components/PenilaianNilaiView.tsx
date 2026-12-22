@@ -9,6 +9,7 @@
 import {
   Check,
   CircleNotch,
+  Eye,
   FileXls,
   PencilSimple,
   Plus,
@@ -19,12 +20,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { downloadCsv } from '../lib/csv';
-import { useJadwalGuru, useKelasOptions, useLembagaProfil, withCurrentOption } from '../lib/useLembagaData';
+import { useJadwalGuru, useKelasOptions, usePeriodeFilter, withCurrentOption } from '../lib/useLembagaData';
 import { useConfirm } from './ConfirmDialog';
 import { DatePickerInput } from './DatePickerInput';
+import { DocPreviewModal } from './DocPreviewModal';
 import { ModalDialog } from './ModalDialog';
 import { DocIdentity } from './PelaksanaanShared';
-import { PrintKop, PrintSignature } from './PerangkatShared';
+import { PeriodeFilterSelects, PrintKop, PrintSignature } from './PerangkatShared';
+import { TableRowActions } from './TableRowActions';
 
 export type PenilaianNilaiMode = 'daftar_nilai' | 'analisis_penilaian' | 'remedial_pengayaan';
 
@@ -60,17 +63,31 @@ export function PenilaianNilaiView({
 }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const { profil, tahunPelajaranAktif, semesterAktif, tahunOptions } = useLembagaProfil();
-  const kelasOptions = useKelasOptions();
+  const {
+    profil,
+    isLoaded,
+    tahun: filterTahun,
+    setTahun: setFilterTahun,
+    semester: filterSemester,
+    setSemester: setFilterSemester,
+    tahunOptions,
+  } = usePeriodeFilter();
+  const masterKelasOptions = useKelasOptions();
   const {
     mapelOptions: mapelChoices,
+    allKelasOptions,
     kelasOptionsFor,
     defaultMapelFor,
     isLoading: isJadwalLoading,
-  } = useJadwalGuru(user);
+  } = useJadwalGuru(user, {
+    tahunPelajaran: filterTahun,
+    semester: filterSemester,
+    enabled: isLoaded,
+  });
+  const kelasOptions = allKelasOptions.length > 0 ? allKelasOptions : masterKelasOptions;
 
   const [filterKelas, setFilterKelas] = useState('');
-  const [filterSemester, setFilterSemester] = useState('');
+  useEffect(() => setFilterKelas(''), [filterTahun, filterSemester]);
   const [subMode, setSubMode] = useState<'input' | 'rekap'>('input');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [scoreRows, setScoreRows] = useState<EditableScoreRow[]>([]);
@@ -78,9 +95,10 @@ export function PenilaianNilaiView({
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingHeaderId, setEditingHeaderId] = useState<number | null>(null);
+  const [previewItem, setPreviewItem] = useState<NilaiSummaryItem | null>(null);
   const [formState, setFormState] = useState({
-    tahunPelajaran: tahunPelajaranAktif,
-    semester: semesterAktif as 'Ganjil' | 'Genap',
+    tahunPelajaran: filterTahun,
+    semester: filterSemester as 'Ganjil' | 'Genap',
     mapel: '',
     kelas: '',
     judul: '',
@@ -100,12 +118,14 @@ export function PenilaianNilaiView({
   );
 
   const listQuery = useQuery({
-    queryKey: ['nilai', 'list', filterKelas, filterSemester],
+    queryKey: ['nilai', 'list', filterTahun, filterSemester, filterKelas],
     queryFn: () =>
       api.listNilai({
+        tahunPelajaran: filterTahun,
+        semester: filterSemester,
         kelas: filterKelas || undefined,
-        semester: filterSemester || undefined,
       }),
+    enabled: isLoaded,
   });
 
   const assessments = listQuery.data?.items ?? [];
@@ -123,13 +143,14 @@ export function PenilaianNilaiView({
   });
 
   const rekapQuery = useQuery({
-    queryKey: ['nilai', 'rekap', filterKelas, filterSemester],
+    queryKey: ['nilai', 'rekap', filterTahun, filterSemester, filterKelas],
     queryFn: () =>
       api.rekapNilai({
+        tahunPelajaran: filterTahun,
+        semester: filterSemester,
         kelas: filterKelas || undefined,
-        semester: filterSemester || undefined,
       }),
-    enabled: mode === 'daftar_nilai' && subMode === 'rekap',
+    enabled: isLoaded && mode === 'daftar_nilai' && subMode === 'rekap',
   });
 
   useEffect(() => {
@@ -188,8 +209,8 @@ export function PenilaianNilaiView({
     setNotice(null);
     const mapelAwal = defaultMapelFor(user.mapel);
     setFormState({
-      tahunPelajaran: tahunPelajaranAktif,
-      semester: semesterAktif,
+      tahunPelajaran: filterTahun,
+      semester: filterSemester,
       mapel: mapelAwal,
       kelas: filterKelas || kelasOptionsFor(mapelAwal)[0] || '',
       judul: '',
@@ -421,7 +442,102 @@ export function PenilaianNilaiView({
   const meta = titleByMode[mode];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Leger & tabel nilai berkolom banyak: cetak mendatar agar tidak sempit. */}
+      <style>{'@media print { @page { size: A4 landscape; margin: 10mm; } }'}</style>
+      <div className="no-print">
+        <h1 className="text-[13px] font-medium">{meta.heading}</h1>
+      </div>
+
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="filter-row-scroll max-sm:mx-auto">
+          <PeriodeFilterSelects
+            tahun={filterTahun}
+            onTahunChange={setFilterTahun}
+            tahunOptions={tahunOptions}
+            semester={filterSemester}
+            onSemesterChange={setFilterSemester}
+          />
+
+          <select
+            id="nilai-filter-kelas"
+            aria-label="Filter Kelas"
+            title="Filter Kelas"
+            value={filterKelas}
+            onChange={(e) => setFilterKelas(e.target.value)}
+            className="filter-select min-h-[44px]"
+          >
+            <option value="">Semua Kelas</option>
+            {kelasOptions.map((kls) => (
+              <option key={kls} value={kls}>
+                {kls}
+              </option>
+            ))}
+          </select>
+
+          <select
+            id="nilai-pilih-instrumen"
+            aria-label="Instrumen Penilaian Aktif"
+            title="Instrumen Penilaian Aktif"
+            value={effectiveSelectedId ?? ''}
+            onChange={(e) => setSelectedId(e.target.value ? Number(e.target.value) : null)}
+            disabled={assessments.length === 0}
+            className="filter-select min-h-[44px] max-w-[220px] truncate sm:max-w-xs disabled:opacity-60"
+          >
+            {assessments.length === 0 ? (
+              <option value="">Belum ada instrumen penilaian</option>
+            ) : (
+              assessments.map((a) => (
+                <option key={a.id} value={a.id}>
+                  [{a.kelas}] {a.judul} ({a.kategori})
+                </option>
+              ))
+            )}
+          </select>
+        </div>
+
+        <div className="action-row-scroll max-sm:mx-auto">
+          {(subMode === 'rekap' && mode === 'daftar_nilai'
+            ? (rekapQuery.data?.students.length ?? 0) > 0
+            : activeAssessment !== null) ? (
+            <>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              >
+                <FileXls size={16} aria-hidden="true" />
+                <span>Export CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              >
+                <Printer size={16} aria-hidden="true" />
+                <span>Cetak</span>
+              </button>
+            </>
+          ) : null}
+          {mode === 'daftar_nilai' ? (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              disabled={mapelChoices.length === 0}
+              title={
+                mapelChoices.length === 0
+                  ? 'Belum ada jadwal mengajar pada periode aktif.'
+                  : undefined
+              }
+              className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+            >
+              <Plus size={16} weight="bold" aria-hidden="true" />
+              <span>Buat Penilaian</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+
       <PrintKop
         profil={profil}
         title={meta.printTitle}
@@ -433,50 +549,6 @@ export function PenilaianNilaiView({
       />
 
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:border-0 print:p-0 print:shadow-none">
-        <div className="-mx-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 pb-4 no-print print:mx-0 print:px-0">
-          <div>
-            <h1 className="text-[13px] font-medium">{meta.heading}</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {(subMode === 'rekap' && mode === 'daftar_nilai' ? (rekapQuery.data?.students.length ?? 0) > 0 : activeAssessment !== null) ? (
-              <>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-                >
-                  <FileXls size={16} aria-hidden="true" />
-                  <span>Export CSV</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-                >
-                  <Printer size={16} aria-hidden="true" />
-                  <span>Cetak</span>
-                </button>
-              </>
-            ) : null}
-            {mode === 'daftar_nilai' ? (
-              <button
-                type="button"
-                onClick={openCreateModal}
-                disabled={mapelChoices.length === 0}
-                title={
-                  mapelChoices.length === 0
-                    ? 'Belum ada jadwal mengajar pada periode aktif.'
-                    : undefined
-                }
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                <Plus size={16} weight="bold" aria-hidden="true" />
-                <span>Buat Penilaian</span>
-              </button>
-            ) : null}
-          </div>
-        </div>
-
         {notice ? (
           <div
             role="status"
@@ -490,63 +562,6 @@ export function PenilaianNilaiView({
             {notice.text}
           </div>
         ) : null}
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 no-print">
-          <label htmlFor="nilai-filter-kelas" className="block space-y-1 text-xs">
-            <span className="font-semibold text-[var(--text-muted)]">Filter Kelas</span>
-            <select
-              id="nilai-filter-kelas"
-              value={filterKelas}
-              onChange={(e) => setFilterKelas(e.target.value)}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-            >
-              <option value="">Semua Kelas</option>
-              {kelasOptions.map((kls) => (
-                <option key={kls} value={kls}>
-                  {kls}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label htmlFor="nilai-filter-semester" className="block space-y-1 text-xs">
-            <span className="font-semibold text-[var(--text-muted)]">Semester</span>
-            <select
-              id="nilai-filter-semester"
-              value={filterSemester}
-              onChange={(e) => setFilterSemester(e.target.value)}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-            >
-              <option value="">Semua Semester</option>
-              {SEMESTER_OPTIONS.map((sem) => (
-                <option key={sem} value={sem}>
-                  {sem}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label htmlFor="nilai-pilih-instrumen" className="block space-y-1 text-xs">
-            <span className="font-semibold text-[var(--text-muted)]">Instrumen Penilaian Aktif</span>
-            <select
-              id="nilai-pilih-instrumen"
-              value={effectiveSelectedId ?? ''}
-              onChange={(e) => setSelectedId(e.target.value ? Number(e.target.value) : null)}
-              disabled={assessments.length === 0}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm disabled:opacity-60"
-            >
-              {assessments.length === 0 ? (
-                <option value="">Belum ada instrumen penilaian</option>
-              ) : (
-                assessments.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    [{a.kelas}] {a.judul} ({a.kategori})
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-        </div>
 
         {mode === 'daftar_nilai' && assessments.length > 0 ? (
           <div className="-mx-5 flex items-center gap-2 border-b border-[var(--border-subtle)] px-5 pb-2 no-print" role="tablist" aria-label="Tampilan Daftar Nilai">
@@ -591,11 +606,68 @@ export function PenilaianNilaiView({
             </div>
           ) : (
             <div className="space-y-3">
+              <div className="print-only">
+                <DocIdentity
+                  rows={[
+                    {
+                      label: 'Mata Pelajaran',
+                      value:
+                        Array.from(
+                          new Set(
+                            rekapQuery.data.assessments
+                              .map((ass) => ass.mapel)
+                              .filter(Boolean),
+                          ),
+                        ).join(', ') || '-',
+                    },
+                    {
+                      label: 'Kelas / Rombel',
+                      value: rekapQuery.data.kelas || 'Semua Kelas',
+                    },
+                    {
+                      label: 'Tahun / Semester',
+                      value:
+                        Array.from(
+                          new Set(
+                            rekapQuery.data.assessments.map(
+                              (ass) =>
+                                `${ass.tahunPelajaran} — Semester ${ass.semester}`,
+                            ),
+                          ),
+                        ).join('; ') || '-',
+                    },
+                    {
+                      label: 'Jumlah Siswa',
+                      value: `${rekapQuery.data.students.length} siswa`,
+                    },
+                    {
+                      label: 'Jumlah Penilaian',
+                      value: `${rekapQuery.data.assessments.length} penilaian`,
+                    },
+                    { label: 'Guru Mata Pelajaran', value: user.nama },
+                  ]}
+                />
+              </div>
               <h2 className="text-base font-semibold">
                 Leger Rekap Nilai — Kelas {rekapQuery.data.kelas}
               </h2>
               <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
                 <table className="print-doc-table w-full text-left text-sm">
+                  <colgroup className="print-colgroup">
+                    <col style={{ width: '3%' }} />
+                    <col style={{ width: '6%' }} />
+                    <col style={{ width: '16%' }} />
+                    {rekapQuery.data.assessments.map((ass) => (
+                      <col
+                        key={ass.id}
+                        style={{
+                          width: `${64 / Math.max(1, rekapQuery.data.assessments.length)}%`,
+                        }}
+                      />
+                    ))}
+                    <col style={{ width: '6%' }} />
+                    <col style={{ width: '5%' }} />
+                  </colgroup>
                   <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
                     <tr>
                       <th className="px-3 py-3 font-medium">No</th>
@@ -655,7 +727,7 @@ export function PenilaianNilaiView({
                   <th className="px-4 py-3 font-medium">KKM</th>
                   <th className="px-4 py-3 font-medium">Rata-rata</th>
                   <th className="px-4 py-3 font-medium">Tuntas</th>
-                  <th className="px-4 py-3 font-medium">Aksi</th>
+                  <th className="w-[1%] px-4 py-3 text-center font-medium">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -686,33 +758,50 @@ export function PenilaianNilaiView({
                       <td className="px-4 py-3">
                         {item.totalSiswa > 0 ? `${item.tuntasCount} / ${item.totalSiswa}` : 'Belum diisi'}
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditHeaderModal(item)}
-                            aria-label={`Edit info ${item.judul}`}
-                            className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-md border border-[var(--border-subtle)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-                          >
-                            <PencilSimple size={15} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const yakin = await confirm({
-                                title: 'Hapus daftar nilai?',
-                                description: `Penilaian "${item.judul}" beserta seluruh nilai siswanya akan dihapus.`,
-                              });
-                              if (yakin) {
-                                delMut.mutate(item.id);
-                              }
-                            }}
-                            aria-label={`Hapus ${item.judul}`}
-                            className="inline-flex h-[36px] w-[36px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-                          >
-                            <Trash size={15} aria-hidden="true" />
-                          </button>
-                        </div>
+                      <td className="w-[1%] px-4 py-3 text-center">
+                        <TableRowActions
+                          label={`Aksi penilaian ${item.judul}`}
+                          actions={[
+                            {
+                              label: 'Lihat',
+                              icon: <Eye size={15} aria-hidden="true" />,
+                              onSelect: () => {
+                                setSelectedId(item.id);
+                                setPreviewItem(item);
+                              },
+                            },
+                            {
+                              label: 'Edit',
+                              icon: <PencilSimple size={15} aria-hidden="true" />,
+                              onSelect: () => openEditHeaderModal(item),
+                            },
+                            {
+                              label: 'Hapus',
+                              danger: true,
+                              disabled: delMut.isPending,
+                              icon:
+                                delMut.isPending && delMut.variables === item.id ? (
+                                  <CircleNotch
+                                    size={15}
+                                    weight="bold"
+                                    className="animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Trash size={15} aria-hidden="true" />
+                                ),
+                              onSelect: async () => {
+                                const yakin = await confirm({
+                                  title: 'Hapus daftar nilai?',
+                                  description: `Penilaian "${item.judul}" beserta seluruh nilai siswanya akan dihapus.`,
+                                });
+                                if (yakin) {
+                                  delMut.mutate(item.id);
+                                }
+                              },
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -791,7 +880,7 @@ export function PenilaianNilaiView({
                     ) : (
                       <Check size={16} weight="bold" aria-hidden="true" />
                     )}
-                    <span>Simpan Semua Nilai</span>
+                    <span>Simpan</span>
                   </button>
                 </div>
 
@@ -802,6 +891,13 @@ export function PenilaianNilaiView({
                 ) : (
                   <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
                     <table className="print-doc-table w-full text-left text-sm">
+                      <colgroup className="print-colgroup">
+                        {['4%', '8%', '22%', '10%', '10%', '10%', '12%', '24%'].map(
+                          (width, index) => (
+                            <col key={index} style={{ width }} />
+                          ),
+                        )}
+                      </colgroup>
                       <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
                         <tr>
                           <th className="px-3 py-3 font-medium">No</th>
@@ -913,6 +1009,11 @@ export function PenilaianNilaiView({
                   <h2 className="text-sm font-semibold">Peringkat & Prioritas Tindak Lanjut Siswa</h2>
                   <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
                     <table className="print-doc-table w-full text-left text-sm">
+                      <colgroup className="print-colgroup">
+                        {['5%', '9%', '22%', '10%', '11%', '43%'].map((width, index) => (
+                          <col key={index} style={{ width }} />
+                        ))}
+                      </colgroup>
                       <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
                         <tr>
                           <th className="px-4 py-3 font-medium">No</th>
@@ -973,7 +1074,7 @@ export function PenilaianNilaiView({
                     ) : (
                       <Check size={16} weight="bold" aria-hidden="true" />
                     )}
-                    <span>Simpan Remedial & Pengayaan</span>
+                    <span>Simpan</span>
                   </button>
                 </div>
 
@@ -988,6 +1089,11 @@ export function PenilaianNilaiView({
                   ) : (
                     <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
                       <table className="print-doc-table w-full text-left text-sm">
+                        <colgroup className="print-colgroup">
+                          {['22%', '11%', '13%', '18%', '36%'].map((width, index) => (
+                            <col key={index} style={{ width }} />
+                          ))}
+                        </colgroup>
                         <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
                           <tr>
                             <th className="px-3 py-3 font-medium">Nama Siswa</th>
@@ -1058,6 +1164,11 @@ export function PenilaianNilaiView({
                   ) : (
                     <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
                       <table className="print-doc-table w-full text-left text-sm">
+                        <colgroup className="print-colgroup">
+                          {['25%', '9%', '38%', '28%'].map((width, index) => (
+                            <col key={index} style={{ width }} />
+                          ))}
+                        </colgroup>
                         <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
                           <tr>
                             <th className="px-3 py-3 font-medium">Nama Siswa</th>
@@ -1114,8 +1225,8 @@ export function PenilaianNilaiView({
         title={editingHeaderId !== null ? 'Edit Informasi Penilaian' : 'Buat Daftar Penilaian Baru'}
       >
         <form onSubmit={handleSaveModal} className="space-y-4">
-          <label htmlFor="nilai-modal-judul" className="block space-y-1 text-xs">
-            <span className="font-semibold text-[var(--text-muted)]">Judul Penilaian *</span>
+          <label htmlFor="nilai-modal-judul" className="form-field">
+            <span className="form-label">Judul Penilaian *</span>
             <input
               id="nilai-modal-judul"
               required
@@ -1123,18 +1234,18 @@ export function PenilaianNilaiView({
               value={formState.judul}
               onChange={(e) => setFormState({ ...formState, judul: e.target.value })}
               placeholder="Contoh: Sumatif Bab 1 — Bilangan Bulat"
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+              className="form-control"
             />
           </label>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label htmlFor="nilai-modal-kategori" className="block space-y-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Kategori</span>
+          <div className="form-grid-2">
+            <label htmlFor="nilai-modal-kategori" className="form-field">
+              <span className="form-label">Kategori</span>
               <select
                 id="nilai-modal-kategori"
                 value={formState.kategori}
                 onChange={(e) => setFormState({ ...formState, kategori: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 {NILAI_KATEGORI_OPTIONS.map((kat) => (
                   <option key={kat} value={kat}>
@@ -1144,14 +1255,14 @@ export function PenilaianNilaiView({
               </select>
             </label>
 
-            <label htmlFor="nilai-modal-kelas" className="block space-y-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Kelas</span>
+            <label htmlFor="nilai-modal-kelas" className="form-field">
+              <span className="form-label">Kelas</span>
               <select
                 id="nilai-modal-kelas"
                 value={formState.kelas}
                 onChange={(e) => setFormState({ ...formState, kelas: e.target.value })}
                 disabled={modalKelasOptions.length === 0}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm disabled:opacity-60"
+                className="form-control disabled:opacity-60"
               >
                 {modalKelasOptions.length === 0 ? (
                   <option value="">
@@ -1167,8 +1278,8 @@ export function PenilaianNilaiView({
               </select>
             </label>
 
-            <label htmlFor="nilai-modal-mapel" className="block space-y-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Mata Pelajaran</span>
+            <label htmlFor="nilai-modal-mapel" className="form-field">
+              <span className="form-label">Mata Pelajaran</span>
               <select
                 id="nilai-modal-mapel"
                 value={formState.mapel}
@@ -1187,7 +1298,7 @@ export function PenilaianNilaiView({
                   });
                 }}
                 disabled={mapelChoices.length === 0 && !formState.mapel}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm disabled:opacity-60"
+                className="form-control disabled:opacity-60"
               >
                 {mapelChoices.length === 0 && !formState.mapel ? (
                   <option value="">
@@ -1203,8 +1314,8 @@ export function PenilaianNilaiView({
               </select>
             </label>
 
-            <label htmlFor="nilai-modal-kkm" className="block space-y-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Nilai KKM / KKTP (0–100)</span>
+            <label htmlFor="nilai-modal-kkm" className="form-field">
+              <span className="form-label">Nilai KKM / KKTP (0–100)</span>
               <input
                 id="nilai-modal-kkm"
                 type="number"
@@ -1213,17 +1324,17 @@ export function PenilaianNilaiView({
                 required
                 value={formState.kkm}
                 onChange={(e) => setFormState({ ...formState, kkm: Number(e.target.value) || 0 })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               />
             </label>
 
-            <label htmlFor="nilai-modal-tahun" className="block space-y-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Tahun Pelajaran</span>
+            <label htmlFor="nilai-modal-tahun" className="form-field">
+              <span className="form-label">Tahun Pelajaran</span>
               <select
                 id="nilai-modal-tahun"
                 value={formState.tahunPelajaran}
                 onChange={(e) => setFormState({ ...formState, tahunPelajaran: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 {tahunOptions.map((th) => (
                   <option key={th} value={th}>
@@ -1233,15 +1344,15 @@ export function PenilaianNilaiView({
               </select>
             </label>
 
-            <label htmlFor="nilai-modal-semester" className="block space-y-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Semester</span>
+            <label htmlFor="nilai-modal-semester" className="form-field">
+              <span className="form-label">Semester</span>
               <select
                 id="nilai-modal-semester"
                 value={formState.semester}
                 onChange={(e) =>
                   setFormState({ ...formState, semester: e.target.value as 'Ganjil' | 'Genap' })
                 }
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 <option value="Ganjil">Ganjil</option>
                 <option value="Genap">Genap</option>
@@ -1249,50 +1360,142 @@ export function PenilaianNilaiView({
             </label>
           </div>
 
-          <div className="space-y-1 text-xs">
-            <label htmlFor="nilai-modal-tanggal" className="block font-semibold text-[var(--text-muted)]">
-              Tanggal Pelaksanaan
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label htmlFor="nilai-modal-tanggal" className="form-label">
+                Tanggal Pelaksanaan
+              </label>
+              <DatePickerInput
+                id="nilai-modal-tanggal"
+                value={formState.tanggal}
+                onChange={(val) => setFormState({ ...formState, tanggal: val })}
+              />
+            </div>
+
+            <label htmlFor="nilai-modal-keterangan" className="form-field">
+              <span className="form-label">Keterangan</span>
+              <input
+                id="nilai-modal-keterangan"
+                value={formState.keterangan}
+                onChange={(e) => setFormState({ ...formState, keterangan: e.target.value })}
+                placeholder="Lingkup materi / bentuk soal (opsional)"
+                className="form-control"
+              />
             </label>
-            <DatePickerInput
-              id="nilai-modal-tanggal"
-              value={formState.tanggal}
-              onChange={(val) => setFormState({ ...formState, tanggal: val })}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-            />
           </div>
 
-          <label htmlFor="nilai-modal-keterangan" className="block space-y-1 text-xs">
-            <span className="font-semibold text-[var(--text-muted)]">Keterangan</span>
-            <input
-              id="nilai-modal-keterangan"
-              value={formState.keterangan}
-              onChange={(e) => setFormState({ ...formState, keterangan: e.target.value })}
-              placeholder="Catatan ruang lingkup materi atau bentuk soal (opsional)"
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-            />
-          </label>
-
-          <div className="-mx-4 flex justify-end gap-2 border-t border-[var(--border-subtle)] px-4 pt-3 sm:-mx-6 sm:px-6">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={createMut.isPending || updateMut.isPending}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
             >
               {createMut.isPending || updateMut.isPending ? (
                 <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
               ) : null}
-              <span>{editingHeaderId !== null ? 'Simpan Perubahan' : 'Buat & Input Nilai'}</span>
+              <span>Simpan</span>
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.judul || 'Pratinjau Daftar Nilai'}
+        subtitle={
+          previewItem
+            ? `${previewItem.kategori} · ${previewItem.mapel} · Kelas ${previewItem.kelas} · ${previewItem.tahunPelajaran} Semester ${previewItem.semester}`
+            : undefined
+        }
+        meta={
+          previewItem
+            ? [
+                { label: 'Mata Pelajaran', value: previewItem.mapel },
+                { label: 'Kelas', value: previewItem.kelas },
+                { label: 'KKM', value: String(previewItem.kkm) },
+                {
+                  label: 'Rata-rata / Tuntas',
+                  value:
+                    previewItem.totalSiswa > 0
+                      ? `${previewItem.rataRata} (${previewItem.tuntasCount}/${previewItem.totalSiswa} tuntas)`
+                      : 'Belum diisi',
+                },
+              ]
+            : []
+        }
+        sections={
+          previewItem?.keterangan
+            ? [{ fields: [{ label: 'Keterangan', value: previewItem.keterangan }] }]
+            : []
+        }
+        extraContent={
+          previewItem ? (
+            detailQuery.isLoading || effectiveSelectedId !== previewItem.id ? (
+              <div className="flex items-center justify-center gap-2 py-6 text-xs text-[var(--text-muted)]">
+                <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+                <span>Memuat rincian nilai siswa...</span>
+              </div>
+            ) : scoreRows.length === 0 ? (
+              <p className="py-4 text-center text-xs text-[var(--text-muted)]">
+                Belum ada nilai siswa pada penilaian ini.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                    <tr>
+                      <th className="px-2.5 py-2 font-medium">No</th>
+                      <th className="px-2.5 py-2 font-medium">NIS</th>
+                      <th className="px-2.5 py-2 font-medium">Nama Siswa</th>
+                      <th className="px-2.5 py-2 font-medium text-right">Nilai</th>
+                      <th className="px-2.5 py-2 font-medium text-right">Remedial</th>
+                      <th className="px-2.5 py-2 font-medium text-right">Akhir</th>
+                      <th className="px-2.5 py-2 font-medium">Ket.</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {scoreRows.map((row, idx) => {
+                      const akhir = effectiveScore(row.nilai, row.remedialInput);
+                      const tuntas = akhir >= previewItem.kkm;
+                      return (
+                        <tr key={`${row.siswaId ?? 's'}-${idx}`}>
+                          <td className="px-2.5 py-1.5 text-[var(--text-muted)]">{idx + 1}</td>
+                          <td className="px-2.5 py-1.5 font-mono text-[11px]">{row.nis || '-'}</td>
+                          <td className="px-2.5 py-1.5 font-medium">{row.namaSiswa}</td>
+                          <td className="px-2.5 py-1.5 text-right">{row.nilai}</td>
+                          <td className="px-2.5 py-1.5 text-right">{row.remedialInput || '-'}</td>
+                          <td className="px-2.5 py-1.5 text-right font-semibold">{akhir}</td>
+                          <td className="px-2.5 py-1.5">
+                            <span
+                              className={
+                                tuntas
+                                  ? 'text-[var(--success)] font-medium'
+                                  : 'text-[var(--danger)] font-medium'
+                              }
+                            >
+                              {tuntas ? 'Tuntas' : 'Remedial'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          ) : null
+        }
+        onEdit={previewItem ? () => openEditHeaderModal(previewItem) : undefined}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }

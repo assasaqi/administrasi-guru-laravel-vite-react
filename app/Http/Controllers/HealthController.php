@@ -14,11 +14,10 @@ class HealthController extends Controller
 
             return response()->json([
                 'ok' => true,
-                'db' => DB::connection()->getDriverName(),
                 'timestamp' => now()->toIso8601String(),
             ]);
         } catch (\Throwable) {
-            return response()->json(['ok' => false, 'db' => 'disconnected'], 503);
+            return response()->json(['ok' => false], 503);
         }
     }
 }

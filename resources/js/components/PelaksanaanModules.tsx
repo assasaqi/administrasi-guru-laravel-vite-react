@@ -9,19 +9,22 @@
   type PresensiSummaryItem,
   type UserSession,
 } from '@madrasah/shared';
-import { CircleNotch, Link as LinkIcon, MagnifyingGlass, PencilSimple, Plus, Printer, Trash, UserPlus } from '@phosphor-icons/react';
+import { CircleNotch, Eye, Link as LinkIcon, MagnifyingGlass, PencilSimple, Plus, Printer, Sparkle, Trash, UserPlus } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
-import { useKelasOptions, useLembagaProfil, withCurrentOption } from '../lib/useLembagaData';
+import { hasDocContent } from '../lib/docTextFormat';
+import { useJadwalGuru, useKelasOptions, usePeriodeFilter, withCurrentOption } from '../lib/useLembagaData';
 import { useQueryTab } from '../lib/useQueryTab';
 import { useConfirm } from './ConfirmDialog';
 import { DataTable } from './DataTable';
 import { DatePickerInput } from './DatePickerInput';
+import { DocPreviewModal } from './DocPreviewModal';
+import { DocFormatToolbar, DocRichField, useRichMultiForm } from './DocRichEditor';
 import { FileUploadField } from './FileUploadField';
 import { ModalDialog } from './ModalDialog';
-import { PrintKop, PrintSignature } from './PerangkatShared';
+import { PeriodeFilterSelects, PrintKop, PrintSignature } from './PerangkatShared';
 import { BahanAjarDocument, DocIdentity, LkpdDocument } from './PelaksanaanShared';
 import { TableRowActions } from './TableRowActions';
 
@@ -62,11 +65,23 @@ const PENGATURAN_TAB_VALUES = ['profil', 'keamanan'] as const;
 export function PresensiSiswaView({ user }: { user: UserSession }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const kelasOptions = useKelasOptions();
-  const { profil } = useLembagaProfil();
+  const masterKelasOptions = useKelasOptions();
+  const { profil, isLoaded, tahun, setTahun, semester, setSemester, tahunOptions } = usePeriodeFilter();
+  const { allKelasOptions } = useJadwalGuru(user, {
+    tahunPelajaran: tahun,
+    semester,
+    enabled: isLoaded,
+  });
+  const kelasOptions = allKelasOptions.length > 0 ? allKelasOptions : masterKelasOptions;
   const [activeTab, setActiveTab] = useQueryTab('presensi_tab', 'input', PRESENSI_TAB_VALUES);
   const [historySearch, setHistorySearch] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewPresensi, setPreviewPresensi] = useState<
+    Awaited<ReturnType<typeof api.getPresensiDetail>> | null
+  >(null);
+  const [printPresensi, setPrintPresensi] = useState<
+    Awaited<ReturnType<typeof api.getPresensiDetail>> | null
+  >(null);
   const [tanggal, setTanggal] = useState(todayIso());
   const [kelas, setKelas] = useState<string>(kelasOptions[0] ?? KELAS_OPTIONS[0]);
   const [jamKe, setJamKe] = useState<string>(JAM_KE_OPTIONS[0]);
@@ -88,12 +103,14 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
   });
 
   const siswaQuery = useQuery({
-    queryKey: ['siswa', kelas],
-    queryFn: () => api.listSiswaByKelas(kelas),
+    queryKey: ['siswa', kelas, tahun],
+    queryFn: () => api.listSiswaByKelas(kelas, tahun),
+    enabled: isLoaded && Boolean(kelas),
   });
   const historyQuery = useQuery({
-    queryKey: ['presensi'],
-    queryFn: () => api.listPresensi(),
+    queryKey: ['presensi', tahun, semester],
+    queryFn: () => api.listPresensi({ tahunPelajaran: tahun, semester }),
+    enabled: isLoaded,
   });
 
   const students = siswaQuery.data?.items ?? [];
@@ -155,6 +172,28 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
     }
   };
 
+  const openPreview = async (id: number) => {
+    setFeedback(null);
+    try {
+      const detail = await api.getPresensiDetail(id);
+      setPreviewPresensi(detail);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal memuat detail presensi.',
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!printPresensi) return;
+    const timer = window.setTimeout(() => {
+      window.print();
+      setPrintPresensi(null);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [printPresensi]);
+
   const saveMut = useMutation({
     mutationFn: () => {
       const payload = {
@@ -200,6 +239,9 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
     setSiswaForm({ kelas, nis: '', nama: '', jk: 'L' });
     setSiswaModalOpen(true);
   };
+  const canAddSiswa =
+    user.role === 'admin' ||
+    (user.kelasBinaan ?? []).some((k) => k.trim().toLowerCase() === kelas.trim().toLowerCase());
 
   const delMut = useMutation({
     mutationFn: (id: number) => api.deletePresensi(id),
@@ -243,6 +285,11 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
             label={`Aksi presensi ${row.original.tanggal} ${row.original.kelas}`}
             actions={[
               {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => void openPreview(row.original.id),
+              },
+              {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
                 onSelect: () => void openEdit(row.original.id),
@@ -268,41 +315,7 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => void openEdit(row.original.id)}
-              aria-label={`Edit presensi ${row.original.tanggal} ${row.original.kelas}`}
-              title="Edit presensi"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <PencilSimple size={14} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus presensi?',
-                  description: `Presensi tanggal ${row.original.tanggal} (${row.original.kelas}) akan dihapus.`,
-                });
-                if (yakin) {
-                  delMut.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus presensi ${row.original.tanggal} ${row.original.kelas}`}
-              title="Hapus presensi"
-              disabled={delMut.isPending}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-              <span>Hapus</span>
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -340,12 +353,22 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
         ))}
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div
-          role="group"
-          aria-label="Tampilan Daftar Hadir"
-          className="grid w-full grid-cols-2 items-stretch gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-1 sm:inline-flex sm:w-auto sm:flex-wrap sm:items-center"
-        >
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-center">
+          <div className="filter-row-scroll max-sm:mx-auto">
+            <PeriodeFilterSelects
+              tahun={tahun}
+              onTahunChange={setTahun}
+              tahunOptions={tahunOptions}
+              semester={semester}
+              onSemesterChange={setSemester}
+            />
+          </div>
+          <div
+            role="group"
+            aria-label="Tampilan Daftar Hadir"
+            className="grid w-full grid-cols-2 items-stretch gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-1 sm:inline-flex sm:w-auto sm:flex-wrap sm:items-center"
+          >
           <button
             type="button"
             id="tab-presensi-input"
@@ -374,8 +397,9 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
           >
             Riwayat Rekap Presensi Kelas ({historyQuery.data?.items.length ?? 0})
           </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           {activeTab === 'input' ? (
             <button
               type="button"
@@ -397,87 +421,122 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Cetak</span>
+            <span>Cetak</span>
           </button>
-          <button
-            type="button"
-            onClick={openAddSiswa}
-            className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
-          >
-            <UserPlus size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Tambah Siswa</span>
-          </button>
+          {canAddSiswa ? (
+            <button
+              type="button"
+              onClick={openAddSiswa}
+              className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+            >
+              <UserPlus size={16} aria-hidden="true" />
+              <span>Tambah Siswa</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
       <div className="print-only text-[var(--text)]">
-        <PrintKop
-          profil={profil}
-          title="Daftar Hadir Siswa"
-          subtitle={`Kelas ${kelas} — ${formatTanggalIndo(tanggal)}`}
-        />
-        <DocIdentity
-          rows={[
-            { label: 'Mata Pelajaran', value: user.mapel && user.mapel !== '-' ? user.mapel : '-' },
-            { label: 'Kelas / Rombel', value: kelas },
-            { label: 'Hari / Tanggal', value: formatTanggalIndo(tanggal) },
-            { label: 'Jam Pelajaran', value: jamKe },
-            { label: 'Nama Guru', value: user.nama },
-          ]}
-        />
-        <table className="mt-4 w-full border-collapse text-[10px]">
-          <thead>
-            <tr>
-              {['No', 'NIS', 'Nama Siswa', 'L/P', 'H', 'S', 'I', 'A', 'Keterangan'].map((head) => (
-                <th key={head} className="-normal text-[13px]">
-                  {head}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {students.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="border border-black px-2 py-3 text-center">
-                  Belum ada data siswa.
-                </td>
-              </tr>
-            ) : (
-              students.map((s, idx) => {
-                const status = statuses[s.id]?.status ?? 'H';
-                return (
-                  <tr key={s.id}>
-                    <td className="border border-black px-1.5 py-1 text-center">{idx + 1}</td>
-                    <td className="border border-black px-1.5 py-1">{s.nis}</td>
-                    <td className="border border-black px-1.5 py-1">{s.nama}</td>
-                    <td className="border border-black px-1.5 py-1 text-center">{s.jk}</td>
-                    {(['H', 'S', 'I', 'A'] as const).map((code) => (
-                      <td key={code} className="-normal text-[13px]">
-                        {status === code ? '✓' : ''}
-                      </td>
+        {(() => {
+          const printKelas = printPresensi?.kelas ?? kelas;
+          const printTanggal = printPresensi?.tanggal ?? tanggal;
+          const printJamKe = printPresensi?.jamKe ?? jamKe;
+          const printRows = printPresensi
+            ? printPresensi.students.map((s) => ({
+                id: s.id,
+                nis: s.nis,
+                nama: s.nama,
+                jk: (s as { jk?: string }).jk ?? '-',
+                status: s.status,
+                catatan: s.catatan,
+              }))
+            : students.map((s) => ({
+                id: s.id,
+                nis: s.nis,
+                nama: s.nama,
+                jk: s.jk,
+                status: statuses[s.id]?.status ?? 'H',
+                catatan: statuses[s.id]?.catatan ?? '',
+              }));
+          const printStats = {
+            total: printRows.length,
+            hadir: printRows.filter((r) => r.status === 'H').length,
+            sakit: printRows.filter((r) => r.status === 'S').length,
+            izin: printRows.filter((r) => r.status === 'I').length,
+            alpa: printRows.filter((r) => r.status === 'A').length,
+          };
+          return (
+            <>
+              <PrintKop
+                profil={profil}
+                title="Daftar Hadir Siswa"
+                subtitle={`Kelas ${printKelas} — ${formatTanggalIndo(printTanggal)}`}
+              />
+              <DocIdentity
+                rows={[
+                  { label: 'Mata Pelajaran', value: user.mapel && user.mapel !== '-' ? user.mapel : '-' },
+                  { label: 'Kelas / Rombel', value: printKelas },
+                  { label: 'Hari / Tanggal', value: formatTanggalIndo(printTanggal) },
+                  { label: 'Jam Pelajaran', value: printJamKe },
+                  { label: 'Nama Guru', value: user.nama },
+                ]}
+              />
+              <table className="mt-4 w-full border-collapse text-[10px]">
+                <colgroup className="print-colgroup">
+                  {['4%', '9%', '30%', '5%', '5%', '5%', '5%', '5%', '32%'].map((width, index) => (
+                    <col key={index} style={{ width }} />
+                  ))}
+                </colgroup>
+                <thead>
+                  <tr>
+                    {['No', 'NIS', 'Nama Siswa', 'L/P', 'H', 'S', 'I', 'A', 'Keterangan'].map((head) => (
+                      <th key={head} className="font-normal text-[13px]">
+                        {head}
+                      </th>
                     ))}
-                    <td className="border border-black px-1.5 py-1">{statuses[s.id]?.catatan ?? ''}</td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={4} className="border border-black px-1.5 py-1 text-right font-normal">
-                Jumlah
-              </td>
-              <td className="-normal text-[13px]">{presensiStats.hadir}</td>
-              <td className="-normal text-[13px]">{presensiStats.sakit}</td>
-              <td className="-normal text-[13px]">{presensiStats.izin}</td>
-              <td className="-normal text-[13px]">{presensiStats.alpa}</td>
-              <td className="-normal text-[13px]">
-                Total {presensiStats.total} siswa
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-        <PrintSignature profil={profil} user={user} />
+                </thead>
+                <tbody>
+                  {printRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="border border-black px-2 py-3 text-center">
+                        Belum ada data siswa.
+                      </td>
+                    </tr>
+                  ) : (
+                    printRows.map((s, idx) => (
+                      <tr key={s.id}>
+                        <td className="border border-black px-1.5 py-1 text-center">{idx + 1}</td>
+                        <td className="border border-black px-1.5 py-1">{s.nis}</td>
+                        <td className="border border-black px-1.5 py-1">{s.nama}</td>
+                        <td className="border border-black px-1.5 py-1 text-center">{s.jk}</td>
+                        {(['H', 'S', 'I', 'A'] as const).map((code) => (
+                          <td key={code} className="font-normal text-[13px]">
+                            {s.status === code ? '✓' : ''}
+                          </td>
+                        ))}
+                        <td className="border border-black px-1.5 py-1">{s.catatan}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={4} className="border border-black px-1.5 py-1 text-right font-normal">
+                      Jumlah
+                    </td>
+                    <td className="font-normal text-[13px]">{printStats.hadir}</td>
+                    <td className="font-normal text-[13px]">{printStats.sakit}</td>
+                    <td className="font-normal text-[13px]">{printStats.izin}</td>
+                    <td className="font-normal text-[13px]">{printStats.alpa}</td>
+                    <td className="font-normal text-[13px]">Total {printStats.total} siswa</td>
+                  </tr>
+                </tfoot>
+              </table>
+              <PrintSignature profil={profil} user={user} />
+            </>
+          );
+        })()}
       </div>
 
       {feedback ? (
@@ -648,11 +707,7 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
             className="btn-action inline-flex min-h-[46px] items-center justify-center gap-2 rounded-[20px] bg-[var(--primary)] px-6 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer max-sm:w-full"
           >
             <span>
-              {saveMut.isPending
-                ? 'Menyimpan...'
-                : editingId !== null
-                  ? 'Perbarui Presensi'
-                  : 'Simpan Presensi Kelas'}
+              {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </span>
           </button>
         </div>
@@ -684,61 +739,136 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
           className="space-y-4"
         >
           {saveSiswaMut.error ? (
-            <p className="text-sm text-[var(--danger)]">{saveSiswaMut.error.message}</p>
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveSiswaMut.error.message}
+            </p>
           ) : null}
-          <div className="space-y-4">
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">NIS</span>
+          <div className="form-grid-2">
+            <label className="form-field">
+              <span className="form-label">NIS</span>
               <input
                 placeholder="Contoh: 2026011"
                 value={siswaForm.nis}
                 onChange={(e) => setSiswaForm({ ...siswaForm, nis: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Nama Lengkap Siswa *</span>
-              <input
-                required
-                placeholder="Nama lengkap siswa"
-                value={siswaForm.nama}
-                onChange={(e) => setSiswaForm({ ...siswaForm, nama: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">L/P</span>
+            <label className="form-field">
+              <span className="form-label">Jenis Kelamin</span>
               <select
                 value={siswaForm.jk}
                 onChange={(e) => setSiswaForm({ ...siswaForm, jk: e.target.value as 'L' | 'P' })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+                className="form-control"
               >
                 <option value="L">Laki-laki (L)</option>
                 <option value="P">Perempuan (P)</option>
               </select>
             </label>
           </div>
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <label className="form-field">
+            <span className="form-label">Nama Lengkap Siswa *</span>
+            <input
+              required
+              placeholder="Nama lengkap siswa"
+              value={siswaForm.nama}
+              onChange={(e) => setSiswaForm({ ...siswaForm, nama: e.target.value })}
+              className="form-control"
+            />
+          </label>
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setSiswaModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveSiswaMut.isPending}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
-              {saveSiswaMut.isPending ? 'Menyimpan...' : 'Simpan Siswa'}
+              {saveSiswaMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewPresensi !== null}
+        onClose={() => setPreviewPresensi(null)}
+        title={
+          previewPresensi
+            ? `Presensi Kelas ${previewPresensi.kelas}`
+            : 'Detail Presensi Siswa'
+        }
+        subtitle={
+          previewPresensi
+            ? `${formatTanggalIndo(previewPresensi.tanggal)} · ${previewPresensi.jamKe}`
+            : undefined
+        }
+        meta={
+          previewPresensi
+            ? [
+                { label: 'Kelas', value: previewPresensi.kelas },
+                { label: 'Tanggal', value: formatTanggalIndo(previewPresensi.tanggal) },
+                { label: 'Jam Pelajaran', value: previewPresensi.jamKe },
+                {
+                  label: 'Rekap Kehadiran',
+                  value: `H: ${previewPresensi.students.filter((s) => s.status === 'H').length} · S: ${previewPresensi.students.filter((s) => s.status === 'S').length} · I: ${previewPresensi.students.filter((s) => s.status === 'I').length} · A: ${previewPresensi.students.filter((s) => s.status === 'A').length}`,
+                },
+              ]
+            : []
+        }
+        extraContent={
+          previewPresensi ? (
+            <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="bg-[var(--surface-muted)] text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-2.5 py-2 font-medium">No</th>
+                    <th className="px-2.5 py-2 font-medium">NIS</th>
+                    <th className="px-2.5 py-2 font-medium">Nama Siswa</th>
+                    <th className="px-2.5 py-2 font-medium">Status</th>
+                    <th className="px-2.5 py-2 font-medium">Catatan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {previewPresensi.students.map((s, idx) => (
+                    <tr key={s.id}>
+                      <td className="px-2.5 py-1.5 text-[var(--text-muted)]">{idx + 1}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-[11px]">{s.nis || '-'}</td>
+                      <td className="px-2.5 py-1.5 font-medium">{s.nama}</td>
+                      <td className="px-2.5 py-1.5">
+                        <span
+                          className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_ACTIVE_CLASS[s.status]}`}
+                        >
+                          {STATUS_LABEL[s.status]}
+                        </span>
+                      </td>
+                      <td className="px-2.5 py-1.5 text-[var(--text-muted)]">{s.catatan || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null
+        }
+        onEdit={previewPresensi ? () => void openEdit(previewPresensi.id) : undefined}
+        onPrint={previewPresensi ? () => setPrintPresensi(previewPresensi) : undefined}
+      />
     </div>
   );
 }
+
+const BAHAN_RICH_KEYS = ['tujuan', 'uraian', 'rangkuman', 'sumber'] as const;
+type BahanRichKey = (typeof BAHAN_RICH_KEYS)[number];
+const BAHAN_RICH_LABELS: Record<BahanRichKey, string> = {
+  tujuan: 'Tujuan Pembelajaran',
+  uraian: 'Uraian Materi',
+  rangkuman: 'Rangkuman',
+  sumber: 'Sumber Belajar',
+};
 
 const EMPTY_BAHAN_DATA = {
   alokasi: '',
@@ -748,9 +878,11 @@ const EMPTY_BAHAN_DATA = {
   sumber: '',
 };
 
-function emptyBahanForm(kelas: string) {
+function emptyBahanForm(kelas: string, tahunPelajaran: string, semester: 'Ganjil' | 'Genap') {
   return {
     kelas,
+    tahunPelajaran,
+    semester,
     judul: '',
     jenis: JENIS_BAHAN_OPTIONS[0] as string,
     tautan: '',
@@ -762,28 +894,43 @@ function emptyBahanForm(kelas: string) {
 export function BahanAjarView({ user }: { user: UserSession }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const kelasOptions = useKelasOptions();
-  const { profil } = useLembagaProfil();
-  const query = useQuery({ queryKey: ['bahan-ajar'], queryFn: () => api.listBahanAjar() });
+  const masterKelasOptions = useKelasOptions();
+  const { profil, isLoaded, tahun, setTahun, semester, setSemester, tahunOptions } = usePeriodeFilter();
+  const { allKelasOptions } = useJadwalGuru(user, {
+    tahunPelajaran: tahun,
+    semester,
+    enabled: isLoaded,
+  });
+  const kelasOptions = allKelasOptions.length > 0 ? allKelasOptions : masterKelasOptions;
+  const query = useQuery({
+    queryKey: ['bahan-ajar', tahun, semester],
+    queryFn: () => api.listBahanAjar({ tahunPelajaran: tahun, semester }),
+    enabled: isLoaded,
+  });
 
   const [kelasFilter, setKelasFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewItem, setPreviewItem] = useState<BahanAjarItem | null>(null);
   const [printItem, setPrintItem] = useState<BahanAjarItem | null>(null);
-  const [form, setForm] = useState(() => emptyBahanForm(kelasOptions[0] ?? (KELAS_OPTIONS[0] as string)));
+  const [form, setForm] = useState(() =>
+    emptyBahanForm(kelasOptions[0] ?? (KELAS_OPTIONS[0] as string), tahun, semester),
+  );
+
+  useEffect(() => setKelasFilter(''), [tahun, semester]);
 
   useEffect(() => {
     if (!printItem) return;
     const timer = window.setTimeout(() => {
       window.print();
       setPrintItem(null);
-    }, 120);
+    }, 180);
     return () => window.clearTimeout(timer);
   }, [printItem]);
 
   const openAdd = () => {
     setEditingId(null);
-    setForm(emptyBahanForm(kelasOptions[0] ?? KELAS_OPTIONS[0]));
+    setForm(emptyBahanForm(kelasOptions[0] ?? KELAS_OPTIONS[0], tahun, semester));
     setModalOpen(true);
   };
 
@@ -791,6 +938,8 @@ export function BahanAjarView({ user }: { user: UserSession }) {
     setEditingId(r.id);
     setForm({
       kelas: r.kelas,
+      tahunPelajaran: r.tahunPelajaran || tahun,
+      semester: r.semester === 'Genap' ? 'Genap' : 'Ganjil',
       judul: r.judul,
       jenis: r.jenis,
       tautan: r.tautan || '',
@@ -835,6 +984,20 @@ export function BahanAjarView({ user }: { user: UserSession }) {
   const setData = (key: keyof typeof EMPTY_BAHAN_DATA, value: string) =>
     setForm((prev) => ({ ...prev, data: { ...prev.data, [key]: value } }));
 
+  const rich = useRichMultiForm<BahanRichKey>({
+    keys: BAHAN_RICH_KEYS,
+    labels: BAHAN_RICH_LABELS,
+    getValue: (key) => form.data[key] ?? '',
+    applyValues: (patch) =>
+      setForm((prev) => ({ ...prev, data: { ...prev.data, ...patch } })),
+    resetTrigger: `${modalOpen}-${editingId ?? 'new'}`,
+  });
+
+  const tujuanBind = rich.bindField('tujuan');
+  const uraianBind = rich.bindField('uraian');
+  const rangkumanBind = rich.bindField('rangkuman');
+  const sumberBind = rich.bindField('sumber');
+
   const cols = useMemo<ColumnDef<BahanAjarItem, unknown>[]>(
     () => [
       {
@@ -878,6 +1041,11 @@ export function BahanAjarView({ user }: { user: UserSession }) {
             label={`Aksi bahan ajar ${row.original.judul}`}
             actions={[
               {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewItem(row.original),
+              },
+              {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
                 onSelect: () => openEdit(row.original),
@@ -906,49 +1074,7 @@ export function BahanAjarView({ user }: { user: UserSession }) {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEdit(row.original)}
-              aria-label={`Edit bahan ajar ${row.original.judul}`}
-              title="Edit bahan ajar"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <PencilSimple size={14} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrintItem(row.original)}
-              aria-label={`Cetak bahan ajar ${row.original.judul}`}
-              title="Cetak bahan ajar"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <Printer size={14} />
-              <span>Cetak</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus bahan ajar?',
-                  description: `Bahan ajar "${row.original.judul}" akan dihapus.`,
-                });
-                if (yakin) delMut.mutate(row.original.id);
-              }}
-              aria-label={`Hapus bahan ajar ${row.original.judul}`}
-              title="Hapus bahan ajar"
-              disabled={delMut.isPending}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-              <span>Hapus</span>
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -962,8 +1088,15 @@ export function BahanAjarView({ user }: { user: UserSession }) {
         <h1 className="text-[13px] font-medium">Bahan Ajar / Materi Pembelajaran</h1>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="filter-row-scroll max-sm:mx-auto">
+          <PeriodeFilterSelects
+            tahun={tahun}
+            onTahunChange={setTahun}
+            tahunOptions={tahunOptions}
+            semester={semester}
+            onSemesterChange={setSemester}
+          />
           <select
             aria-label="Filter kelas"
             value={kelasFilter}
@@ -978,14 +1111,14 @@ export function BahanAjarView({ user }: { user: UserSession }) {
             ))}
           </select>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={openAdd}
             className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
-            <span className="max-sm:sr-only">Tambah Bahan Ajar</span>
+            <span>Tambah Bahan Ajar</span>
           </button>
         </div>
       </div>
@@ -1005,6 +1138,7 @@ export function BahanAjarView({ user }: { user: UserSession }) {
       <ModalDialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
+        size="lg"
         title={editingId !== null ? 'Edit Bahan Ajar / Media' : 'Tambah Bahan Ajar / Media'}
       >
         <form
@@ -1012,160 +1146,354 @@ export function BahanAjarView({ user }: { user: UserSession }) {
             e.preventDefault();
             saveMut.mutate();
           }}
-          className="space-y-5"
+          className="space-y-4"
         >
-          {saveMut.error ? <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p> : null}
+          {saveMut.error ? (
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
+          ) : null}
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1 text-[13px] font-normal text-[var(--text-muted)]">
+          <fieldset className="form-section">
+            <legend className="form-section-title float-left w-full">
               Identitas Dokumen
             </legend>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Kelas / Rombel *</span>
-              <select
-                value={form.kelas}
-                onChange={(e) => setForm({ ...form, kelas: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              >
-                {withCurrentOption(kelasOptions, form.kelas).map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Jenis Bahan Ajar *</span>
-              <select
-                value={form.jenis}
-                onChange={(e) => setForm({ ...form, jenis: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              >
-                {JENIS_BAHAN_OPTIONS.map((j) => (
-                  <option key={j} value={j}>
-                    {j}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Judul Materi / Bab *</span>
-              <input
-                required
-                placeholder="Contoh: Bab 3 - Jaringan Komputer"
-                value={form.judul}
-                onChange={(e) => setForm({ ...form, judul: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Alokasi Waktu</span>
-              <input
-                placeholder="Contoh: 2 x 40 menit"
-                value={form.data.alokasi}
-                onChange={(e) => setData('alokasi', e.target.value)}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              />
-            </label>
+            <div className="clear-both form-grid-2">
+              <label className="form-field">
+                <span className="form-label">Tahun Pelajaran *</span>
+                <select
+                  value={form.tahunPelajaran}
+                  onChange={(e) => setForm({ ...form, tahunPelajaran: e.target.value })}
+                  className="form-control form-control-surface"
+                >
+                  {withCurrentOption(tahunOptions, form.tahunPelajaran).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Semester *</span>
+                <select
+                  value={form.semester}
+                  onChange={(e) =>
+                    setForm({ ...form, semester: e.target.value as 'Ganjil' | 'Genap' })
+                  }
+                  className="form-control form-control-surface"
+                >
+                  <option value="Ganjil">Ganjil (Jul–Des)</option>
+                  <option value="Genap">Genap (Jan–Jun)</option>
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Kelas / Rombel *</span>
+                <select
+                  value={form.kelas}
+                  onChange={(e) => setForm({ ...form, kelas: e.target.value })}
+                  className="form-control form-control-surface"
+                >
+                  {withCurrentOption(kelasOptions, form.kelas).map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Jenis Bahan Ajar *</span>
+                <select
+                  value={form.jenis}
+                  onChange={(e) => setForm({ ...form, jenis: e.target.value })}
+                  className="form-control form-control-surface"
+                >
+                  {JENIS_BAHAN_OPTIONS.map((j) => (
+                    <option key={j} value={j}>
+                      {j}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Judul Materi / Bab *</span>
+                <input
+                  required
+                  placeholder="Contoh: Bab 3 - Jaringan Komputer"
+                  value={form.judul}
+                  onChange={(e) => setForm({ ...form, judul: e.target.value })}
+                  className="form-control form-control-surface"
+                />
+              </label>
+              <label className="form-field">
+                <span className="form-label">Alokasi Waktu</span>
+                <input
+                  placeholder="Contoh: 2 x 40 menit"
+                  value={form.data.alokasi}
+                  onChange={(e) => setData('alokasi', e.target.value)}
+                  className="form-control form-control-surface"
+                />
+              </label>
+            </div>
           </fieldset>
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1 text-[13px] font-normal text-[var(--text-muted)]">
+          <fieldset className="form-section">
+            <legend className="form-section-title float-left w-full">
               Isi Bahan Ajar
             </legend>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Tujuan Pembelajaran</span>
-              <textarea
-                rows={2}
-                placeholder="Tujuan yang ingin dicapai pada materi ini"
-                value={form.data.tujuan}
-                onChange={(e) => setData('tujuan', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
+            <div className="clear-both space-y-3.5">
+              <DocFormatToolbar
+                activeFieldId={rich.activeKey ? `bahan-${rich.activeKey}` : undefined}
+                activeFieldLabel={rich.activeFieldLabel}
+                formatState={rich.formatState}
+                onCommand={rich.onCommand}
+                onTidyActive={rich.tidyActive}
+                onClearActiveFormat={rich.clearActiveFormat}
+                onTidyAll={rich.tidyAll}
+                feedbackMessage={rich.feedback}
+                canUndo={rich.canUndo}
+                onUndo={rich.undo}
+                compact
+                ariaLabel="Alat format tulisan Bahan Ajar"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Uraian Materi</span>
-              <textarea
-                rows={6}
-                placeholder="Uraian materi pembelajaran, boleh berupa poin per baris"
-                value={form.data.uraian}
-                onChange={(e) => setData('uraian', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Rangkuman</span>
-              <textarea
-                rows={2}
-                placeholder="Ringkasan materi"
-                value={form.data.rangkuman}
-                onChange={(e) => setData('rangkuman', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Sumber Belajar</span>
-              <textarea
-                rows={2}
-                placeholder="Buku halaman, modul, video, atau referensi lain"
-                value={form.data.sumber}
-                onChange={(e) => setData('sumber', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
+
+              <div className="form-field">
+                <div className="flex items-center justify-between gap-2">
+                  <span id="bahan-lbl-tujuan" onClick={tujuanBind.focus} className="form-label cursor-pointer">
+                    Tujuan Pembelajaran
+                  </span>
+                  {hasDocContent(form.data.tujuan) ? (
+                    <button
+                      type="button"
+                      onClick={() => rich.tidyField('tujuan')}
+                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                    >
+                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                      <span>Rapikan</span>
+                    </button>
+                  ) : null}
+                </div>
+                <DocRichField
+                  id="bahan-tujuan"
+                  labelId="bahan-lbl-tujuan"
+                  minRows={2}
+                  placeholder="Tujuan yang ingin dicapai pada materi ini"
+                  value={form.data.tujuan}
+                  onChange={(val) => setData('tujuan', val)}
+                  onActivate={tujuanBind.onActivate}
+                  onSelectionChange={tujuanBind.onSelectionChange}
+                  registerElement={tujuanBind.registerElement}
+                />
+              </div>
+
+              <div className="form-field">
+                <div className="flex items-center justify-between gap-2">
+                  <span id="bahan-lbl-uraian" onClick={uraianBind.focus} className="form-label cursor-pointer">
+                    Uraian Materi
+                  </span>
+                  {hasDocContent(form.data.uraian) ? (
+                    <button
+                      type="button"
+                      onClick={() => rich.tidyField('uraian')}
+                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                    >
+                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                      <span>Rapikan</span>
+                    </button>
+                  ) : null}
+                </div>
+                <DocRichField
+                  id="bahan-uraian"
+                  labelId="bahan-lbl-uraian"
+                  minRows={5}
+                  placeholder="Uraian materi pembelajaran, boleh berupa poin atau penomoran"
+                  value={form.data.uraian}
+                  onChange={(val) => setData('uraian', val)}
+                  onActivate={uraianBind.onActivate}
+                  onSelectionChange={uraianBind.onSelectionChange}
+                  registerElement={uraianBind.registerElement}
+                />
+              </div>
+
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <div className="flex items-center justify-between gap-2">
+                    <span id="bahan-lbl-rangkuman" onClick={rangkumanBind.focus} className="form-label cursor-pointer">
+                      Rangkuman
+                    </span>
+                    {hasDocContent(form.data.rangkuman) ? (
+                      <button
+                        type="button"
+                        onClick={() => rich.tidyField('rangkuman')}
+                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                      >
+                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                        <span>Rapikan</span>
+                      </button>
+                    ) : null}
+                  </div>
+                  <DocRichField
+                    id="bahan-rangkuman"
+                    labelId="bahan-lbl-rangkuman"
+                    minRows={2}
+                    placeholder="Ringkasan materi"
+                    value={form.data.rangkuman}
+                    onChange={(val) => setData('rangkuman', val)}
+                    onActivate={rangkumanBind.onActivate}
+                    onSelectionChange={rangkumanBind.onSelectionChange}
+                    registerElement={rangkumanBind.registerElement}
+                  />
+                </div>
+                <div className="form-field">
+                  <div className="flex items-center justify-between gap-2">
+                    <span id="bahan-lbl-sumber" onClick={sumberBind.focus} className="form-label cursor-pointer">
+                      Sumber Belajar
+                    </span>
+                    {hasDocContent(form.data.sumber) ? (
+                      <button
+                        type="button"
+                        onClick={() => rich.tidyField('sumber')}
+                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                      >
+                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                        <span>Rapikan</span>
+                      </button>
+                    ) : null}
+                  </div>
+                  <DocRichField
+                    id="bahan-sumber"
+                    labelId="bahan-lbl-sumber"
+                    minRows={2}
+                    placeholder="Buku halaman, modul, video, atau referensi lain"
+                    value={form.data.sumber}
+                    onChange={(val) => setData('sumber', val)}
+                    onActivate={sumberBind.onActivate}
+                    onSelectionChange={sumberBind.onSelectionChange}
+                    registerElement={sumberBind.registerElement}
+                  />
+                </div>
+              </div>
+            </div>
           </fieldset>
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1 text-[13px] font-normal text-[var(--text-muted)]">
+          <fieldset className="form-section">
+            <legend className="form-section-title float-left w-full">
               Pelengkap
             </legend>
-            <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:gap-4">
-              <label htmlFor="bahan-tautan" className="font-semibold text-[var(--text-muted)] sm:w-44 sm:pt-2.5 sm:shrink-0">
-                Tautan / File Bahan Ajar
-              </label>
-              <div className="sm:flex-1">
+            <div className="clear-both space-y-3.5">
+              <div className="form-field">
+                <label htmlFor="bahan-tautan" className="form-label">
+                  Tautan / File Bahan Ajar
+                </label>
                 <FileUploadField
                   id="bahan-tautan"
                   kind="dokumen"
                   value={form.tautan}
                   onChange={(url) => setForm({ ...form, tautan: url })}
                   placeholder="https://drive.google.com/... atau unggah PDF/PPT/Word"
-                  inputClassName="min-w-[180px] flex-1 min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm"
+                  inputClassName="form-control form-control-surface flex-1"
                 />
               </div>
+              <label className="form-field">
+                <span className="form-label">Keterangan</span>
+                <input
+                  placeholder="Halaman buku / catatan penggunaan"
+                  value={form.keterangan}
+                  onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
+                  className="form-control form-control-surface"
+                />
+              </label>
             </div>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Keterangan</span>
-              <input
-                placeholder="Halaman buku / catatan penggunaan"
-                value={form.keterangan}
-                onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              />
-            </label>
           </fieldset>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
-              {saveMut.isPending ? 'Menyimpan...' : 'Simpan Bahan Ajar'}
+              {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.judul || 'Pratinjau Bahan Ajar'}
+        subtitle={
+          previewItem
+            ? `${previewItem.jenis} · Kelas ${previewItem.kelas} · ${previewItem.tahunPelajaran || tahun} Semester ${previewItem.semester || semester}`
+            : undefined
+        }
+        meta={
+          previewItem
+            ? [
+                { label: 'Jenis', value: previewItem.jenis },
+                { label: 'Kelas', value: previewItem.kelas },
+                { label: 'Alokasi Waktu', value: previewItem.data?.alokasi || '-' },
+                {
+                  label: 'Periode',
+                  value: `${previewItem.tahunPelajaran || tahun} · Semester ${previewItem.semester || semester}`,
+                },
+              ]
+            : []
+        }
+        sections={
+          previewItem
+            ? [
+                {
+                  fields: [
+                    { label: 'Tujuan Pembelajaran', value: previewItem.data?.tujuan || '', rich: true },
+                    { label: 'Uraian Materi', value: previewItem.data?.uraian || '', rich: true },
+                    { label: 'Rangkuman', value: previewItem.data?.rangkuman || '', rich: true },
+                    { label: 'Sumber Belajar', value: previewItem.data?.sumber || '', rich: true },
+                    ...(safeHttpUrl(previewItem.tautan)
+                      ? [
+                          {
+                            label: 'Tautan / File',
+                            value: previewItem.tautan,
+                            href: safeHttpUrl(previewItem.tautan) ?? undefined,
+                          },
+                        ]
+                      : []),
+                    { label: 'Keterangan', value: previewItem.keterangan || '-' },
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={previewItem ? () => openEdit(previewItem) : undefined}
+        onPrint={previewItem ? () => setPrintItem(previewItem) : undefined}
+      />
     </div>
   );
 }
+
+const LKPD_RICH_KEYS = [
+  'tujuan',
+  'alatBahan',
+  'langkahKerja',
+  'pertanyaan',
+  'kesimpulan',
+  'deskripsi',
+] as const;
+type LkpdRichKey = (typeof LKPD_RICH_KEYS)[number];
+const LKPD_RICH_LABELS: Record<LkpdRichKey, string> = {
+  tujuan: 'Tujuan Pembelajaran',
+  alatBahan: 'Alat dan Bahan',
+  langkahKerja: 'Langkah Kerja',
+  pertanyaan: 'Pertanyaan / Tugas',
+  kesimpulan: 'Kesimpulan',
+  deskripsi: 'Deskripsi / Petunjuk Kerja Siswa',
+};
 
 const EMPTY_LKPD_DATA = {
   alokasi: '',
@@ -1176,9 +1504,11 @@ const EMPTY_LKPD_DATA = {
   kesimpulan: '',
 };
 
-function emptyLkpdForm(kelas: string) {
+function emptyLkpdForm(kelas: string, tahunPelajaran: string, semester: 'Ganjil' | 'Genap') {
   return {
     kelas,
+    tahunPelajaran,
+    semester,
     judul: '',
     jenis: JENIS_LKPD_OPTIONS[0] as string,
     tautan: '',
@@ -1190,28 +1520,43 @@ function emptyLkpdForm(kelas: string) {
 export function LkpdView({ user }: { user: UserSession }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const kelasOptions = useKelasOptions();
-  const { profil } = useLembagaProfil();
-  const query = useQuery({ queryKey: ['lkpd'], queryFn: () => api.listLkpd() });
+  const masterKelasOptions = useKelasOptions();
+  const { profil, isLoaded, tahun, setTahun, semester, setSemester, tahunOptions } = usePeriodeFilter();
+  const { allKelasOptions } = useJadwalGuru(user, {
+    tahunPelajaran: tahun,
+    semester,
+    enabled: isLoaded,
+  });
+  const kelasOptions = allKelasOptions.length > 0 ? allKelasOptions : masterKelasOptions;
+  const query = useQuery({
+    queryKey: ['lkpd', tahun, semester],
+    queryFn: () => api.listLkpd({ tahunPelajaran: tahun, semester }),
+    enabled: isLoaded,
+  });
 
   const [kelasFilter, setKelasFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewItem, setPreviewItem] = useState<LkpdItem | null>(null);
   const [printItem, setPrintItem] = useState<LkpdItem | null>(null);
-  const [form, setForm] = useState(() => emptyLkpdForm(kelasOptions[0] ?? (KELAS_OPTIONS[0] as string)));
+  const [form, setForm] = useState(() =>
+    emptyLkpdForm(kelasOptions[0] ?? (KELAS_OPTIONS[0] as string), tahun, semester),
+  );
+
+  useEffect(() => setKelasFilter(''), [tahun, semester]);
 
   useEffect(() => {
     if (!printItem) return;
     const timer = window.setTimeout(() => {
       window.print();
       setPrintItem(null);
-    }, 120);
+    }, 180);
     return () => window.clearTimeout(timer);
   }, [printItem]);
 
   const openAdd = () => {
     setEditingId(null);
-    setForm(emptyLkpdForm(kelasOptions[0] ?? KELAS_OPTIONS[0]));
+    setForm(emptyLkpdForm(kelasOptions[0] ?? KELAS_OPTIONS[0], tahun, semester));
     setModalOpen(true);
   };
 
@@ -1219,6 +1564,8 @@ export function LkpdView({ user }: { user: UserSession }) {
     setEditingId(r.id);
     setForm({
       kelas: r.kelas,
+      tahunPelajaran: r.tahunPelajaran || tahun,
+      semester: r.semester === 'Genap' ? 'Genap' : 'Ganjil',
       judul: r.judul,
       jenis: r.jenis,
       tautan: r.tautan || '',
@@ -1263,6 +1610,31 @@ export function LkpdView({ user }: { user: UserSession }) {
   const setData = (key: keyof typeof EMPTY_LKPD_DATA, value: string) =>
     setForm((prev) => ({ ...prev, data: { ...prev.data, [key]: value } }));
 
+  const rich = useRichMultiForm<LkpdRichKey>({
+    keys: LKPD_RICH_KEYS,
+    labels: LKPD_RICH_LABELS,
+    getValue: (key) => (key === 'deskripsi' ? form.deskripsi : form.data[key] ?? ''),
+    applyValues: (patch) =>
+      setForm((prev) => {
+        const nextData = { ...prev.data };
+        let nextDeskripsi = prev.deskripsi;
+        for (const [k, v] of Object.entries(patch)) {
+          if (v === undefined) continue;
+          if (k === 'deskripsi') nextDeskripsi = v;
+          else nextData[k as keyof typeof EMPTY_LKPD_DATA] = v;
+        }
+        return { ...prev, deskripsi: nextDeskripsi, data: nextData };
+      }),
+    resetTrigger: `${modalOpen}-${editingId ?? 'new'}`,
+  });
+
+  const tujuanBind = rich.bindField('tujuan');
+  const alatBind = rich.bindField('alatBahan');
+  const langkahBind = rich.bindField('langkahKerja');
+  const pertanyaanBind = rich.bindField('pertanyaan');
+  const kesimpulanBind = rich.bindField('kesimpulan');
+  const deskripsiBind = rich.bindField('deskripsi');
+
   const cols = useMemo<ColumnDef<LkpdItem, unknown>[]>(
     () => [
       {
@@ -1306,6 +1678,11 @@ export function LkpdView({ user }: { user: UserSession }) {
             label={`Aksi LKPD ${row.original.judul}`}
             actions={[
               {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewItem(row.original),
+              },
+              {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
                 onSelect: () => openEdit(row.original),
@@ -1334,49 +1711,7 @@ export function LkpdView({ user }: { user: UserSession }) {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEdit(row.original)}
-              aria-label={`Edit LKPD ${row.original.judul}`}
-              title="Edit LKPD"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <PencilSimple size={14} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrintItem(row.original)}
-              aria-label={`Cetak LKPD ${row.original.judul}`}
-              title="Cetak LKPD"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <Printer size={14} />
-              <span>Cetak</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus LKPD?',
-                  description: `LKPD "${row.original.judul}" akan dihapus.`,
-                });
-                if (yakin) delMut.mutate(row.original.id);
-              }}
-              aria-label={`Hapus LKPD ${row.original.judul}`}
-              title="Hapus LKPD"
-              disabled={delMut.isPending}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-              <span>Hapus</span>
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -1390,8 +1725,15 @@ export function LkpdView({ user }: { user: UserSession }) {
         <h1 className="text-[13px] font-medium">Lembar Kerja Peserta Didik (LKPD)</h1>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="filter-row-scroll max-sm:mx-auto">
+          <PeriodeFilterSelects
+            tahun={tahun}
+            onTahunChange={setTahun}
+            tahunOptions={tahunOptions}
+            semester={semester}
+            onSemesterChange={setSemester}
+          />
           <select
             aria-label="Filter kelas"
             value={kelasFilter}
@@ -1406,14 +1748,14 @@ export function LkpdView({ user }: { user: UserSession }) {
             ))}
           </select>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={openAdd}
             className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
-            <span className="max-sm:sr-only">Tambah LKPD</span>
+            <span>Tambah LKPD</span>
           </button>
         </div>
       </div>
@@ -1433,6 +1775,7 @@ export function LkpdView({ user }: { user: UserSession }) {
       <ModalDialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
+        size="lg"
         title={editingId !== null ? 'Edit Dokumen LKPD' : 'Tambah Dokumen LKPD'}
       >
         <form
@@ -1440,168 +1783,386 @@ export function LkpdView({ user }: { user: UserSession }) {
             e.preventDefault();
             saveMut.mutate();
           }}
-          className="space-y-5"
+          className="space-y-4"
         >
-          {saveMut.error ? <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p> : null}
+          {saveMut.error ? (
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
+          ) : null}
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1 text-[13px] font-normal text-[var(--text-muted)]">
+          <fieldset className="form-section">
+            <legend className="form-section-title float-left w-full">
               Identitas Dokumen
             </legend>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Kelas / Rombel *</span>
-              <select
-                value={form.kelas}
-                onChange={(e) => setForm({ ...form, kelas: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              >
-                {withCurrentOption(kelasOptions, form.kelas).map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Jenis LKPD *</span>
-              <select
-                value={form.jenis}
-                onChange={(e) => setForm({ ...form, jenis: e.target.value })}
-                className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              >
-                {JENIS_LKPD_OPTIONS.map((j) => (
-                  <option key={j} value={j}>
-                    {j}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Judul LKPD / Aktivitas *</span>
-              <input
-                required
-                placeholder="Contoh: LKPD 02 - Praktik Spreadsheet"
-                value={form.judul}
-                onChange={(e) => setForm({ ...form, judul: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-              <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Alokasi Waktu</span>
-              <input
-                placeholder="Contoh: 2 x 40 menit"
-                value={form.data.alokasi}
-                onChange={(e) => setData('alokasi', e.target.value)}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-              />
-            </label>
+            <div className="clear-both form-grid-2">
+              <label className="form-field">
+                <span className="form-label">Tahun Pelajaran *</span>
+                <select
+                  value={form.tahunPelajaran}
+                  onChange={(e) => setForm({ ...form, tahunPelajaran: e.target.value })}
+                  className="form-control form-control-surface"
+                >
+                  {withCurrentOption(tahunOptions, form.tahunPelajaran).map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Semester *</span>
+                <select
+                  value={form.semester}
+                  onChange={(e) =>
+                    setForm({ ...form, semester: e.target.value as 'Ganjil' | 'Genap' })
+                  }
+                  className="form-control form-control-surface"
+                >
+                  <option value="Ganjil">Ganjil (Jul–Des)</option>
+                  <option value="Genap">Genap (Jan–Jun)</option>
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Kelas / Rombel *</span>
+                <select
+                  value={form.kelas}
+                  onChange={(e) => setForm({ ...form, kelas: e.target.value })}
+                  className="form-control form-control-surface"
+                >
+                  {withCurrentOption(kelasOptions, form.kelas).map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Jenis LKPD *</span>
+                <select
+                  value={form.jenis}
+                  onChange={(e) => setForm({ ...form, jenis: e.target.value })}
+                  className="form-control form-control-surface"
+                >
+                  {JENIS_LKPD_OPTIONS.map((j) => (
+                    <option key={j} value={j}>
+                      {j}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span className="form-label">Judul LKPD / Aktivitas *</span>
+                <input
+                  required
+                  placeholder="Contoh: LKPD 02 - Praktik Spreadsheet"
+                  value={form.judul}
+                  onChange={(e) => setForm({ ...form, judul: e.target.value })}
+                  className="form-control form-control-surface"
+                />
+              </label>
+              <label className="form-field">
+                <span className="form-label">Alokasi Waktu</span>
+                <input
+                  placeholder="Contoh: 2 x 40 menit"
+                  value={form.data.alokasi}
+                  onChange={(e) => setData('alokasi', e.target.value)}
+                  className="form-control form-control-surface"
+                />
+              </label>
+            </div>
           </fieldset>
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1 text-[13px] font-normal text-[var(--text-muted)]">
+          <fieldset className="form-section">
+            <legend className="form-section-title float-left w-full">
               Isi LKPD
             </legend>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Tujuan Pembelajaran</span>
-              <textarea
-                rows={2}
-                placeholder="Tujuan yang ingin dicapai melalui LKPD ini"
-                value={form.data.tujuan}
-                onChange={(e) => setData('tujuan', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
+            <div className="clear-both space-y-3.5">
+              <DocFormatToolbar
+                activeFieldId={rich.activeKey ? `lkpd-${rich.activeKey}` : undefined}
+                activeFieldLabel={rich.activeFieldLabel}
+                formatState={rich.formatState}
+                onCommand={rich.onCommand}
+                onTidyActive={rich.tidyActive}
+                onClearActiveFormat={rich.clearActiveFormat}
+                onTidyAll={rich.tidyAll}
+                feedbackMessage={rich.feedback}
+                canUndo={rich.canUndo}
+                onUndo={rich.undo}
+                compact
+                ariaLabel="Alat format tulisan LKPD"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Alat dan Bahan</span>
-              <textarea
-                rows={2}
-                placeholder="Alat, bahan, atau media yang dibutuhkan"
-                value={form.data.alatBahan}
-                onChange={(e) => setData('alatBahan', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Langkah Kerja</span>
-              <textarea
-                rows={5}
-                placeholder={'1. ...\n2. ...\n3. ...'}
-                value={form.data.langkahKerja}
-                onChange={(e) => setData('langkahKerja', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Pertanyaan / Tugas</span>
-              <textarea
-                rows={4}
-                placeholder="Pertanyaan diskusi atau tugas yang dikerjakan siswa"
-                value={form.data.pertanyaan}
-                onChange={(e) => setData('pertanyaan', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Kesimpulan</span>
-              <textarea
-                rows={2}
-                placeholder="Kesimpulan atau penguatan konsep"
-                value={form.data.kesimpulan}
-                onChange={(e) => setData('kesimpulan', e.target.value)}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
+
+              <div className="form-grid-2">
+                <div className="form-field">
+                  <div className="flex items-center justify-between gap-2">
+                    <span id="lkpd-lbl-tujuan" onClick={tujuanBind.focus} className="form-label cursor-pointer">
+                      Tujuan Pembelajaran
+                    </span>
+                    {hasDocContent(form.data.tujuan) ? (
+                      <button
+                        type="button"
+                        onClick={() => rich.tidyField('tujuan')}
+                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                      >
+                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                        <span>Rapikan</span>
+                      </button>
+                    ) : null}
+                  </div>
+                  <DocRichField
+                    id="lkpd-tujuan"
+                    labelId="lkpd-lbl-tujuan"
+                    minRows={2}
+                    placeholder="Tujuan yang ingin dicapai melalui LKPD ini"
+                    value={form.data.tujuan}
+                    onChange={(val) => setData('tujuan', val)}
+                    onActivate={tujuanBind.onActivate}
+                    onSelectionChange={tujuanBind.onSelectionChange}
+                    registerElement={tujuanBind.registerElement}
+                  />
+                </div>
+                <div className="form-field">
+                  <div className="flex items-center justify-between gap-2">
+                    <span id="lkpd-lbl-alat" onClick={alatBind.focus} className="form-label cursor-pointer">
+                      Alat dan Bahan
+                    </span>
+                    {hasDocContent(form.data.alatBahan) ? (
+                      <button
+                        type="button"
+                        onClick={() => rich.tidyField('alatBahan')}
+                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                      >
+                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                        <span>Rapikan</span>
+                      </button>
+                    ) : null}
+                  </div>
+                  <DocRichField
+                    id="lkpd-alatBahan"
+                    labelId="lkpd-lbl-alat"
+                    minRows={2}
+                    placeholder="Alat, bahan, atau media yang dibutuhkan"
+                    value={form.data.alatBahan}
+                    onChange={(val) => setData('alatBahan', val)}
+                    onActivate={alatBind.onActivate}
+                    onSelectionChange={alatBind.onSelectionChange}
+                    registerElement={alatBind.registerElement}
+                  />
+                </div>
+              </div>
+
+              <div className="form-field">
+                <div className="flex items-center justify-between gap-2">
+                  <span id="lkpd-lbl-langkah" onClick={langkahBind.focus} className="form-label cursor-pointer">
+                    Langkah Kerja
+                  </span>
+                  {hasDocContent(form.data.langkahKerja) ? (
+                    <button
+                      type="button"
+                      onClick={() => rich.tidyField('langkahKerja')}
+                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                    >
+                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                      <span>Rapikan</span>
+                    </button>
+                  ) : null}
+                </div>
+                <DocRichField
+                  id="lkpd-langkahKerja"
+                  labelId="lkpd-lbl-langkah"
+                  minRows={4}
+                  placeholder="1. ... 2. ... 3. ..."
+                  value={form.data.langkahKerja}
+                  onChange={(val) => setData('langkahKerja', val)}
+                  onActivate={langkahBind.onActivate}
+                  onSelectionChange={langkahBind.onSelectionChange}
+                  registerElement={langkahBind.registerElement}
+                />
+              </div>
+
+              <div className="form-field">
+                <div className="flex items-center justify-between gap-2">
+                  <span id="lkpd-lbl-pertanyaan" onClick={pertanyaanBind.focus} className="form-label cursor-pointer">
+                    Pertanyaan / Tugas
+                  </span>
+                  {hasDocContent(form.data.pertanyaan) ? (
+                    <button
+                      type="button"
+                      onClick={() => rich.tidyField('pertanyaan')}
+                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                    >
+                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                      <span>Rapikan</span>
+                    </button>
+                  ) : null}
+                </div>
+                <DocRichField
+                  id="lkpd-pertanyaan"
+                  labelId="lkpd-lbl-pertanyaan"
+                  minRows={4}
+                  placeholder="Pertanyaan diskusi atau tugas yang dikerjakan siswa"
+                  value={form.data.pertanyaan}
+                  onChange={(val) => setData('pertanyaan', val)}
+                  onActivate={pertanyaanBind.onActivate}
+                  onSelectionChange={pertanyaanBind.onSelectionChange}
+                  registerElement={pertanyaanBind.registerElement}
+                />
+              </div>
+
+              <div className="form-field">
+                <div className="flex items-center justify-between gap-2">
+                  <span id="lkpd-lbl-kesimpulan" onClick={kesimpulanBind.focus} className="form-label cursor-pointer">
+                    Kesimpulan
+                  </span>
+                  {hasDocContent(form.data.kesimpulan) ? (
+                    <button
+                      type="button"
+                      onClick={() => rich.tidyField('kesimpulan')}
+                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                    >
+                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                      <span>Rapikan</span>
+                    </button>
+                  ) : null}
+                </div>
+                <DocRichField
+                  id="lkpd-kesimpulan"
+                  labelId="lkpd-lbl-kesimpulan"
+                  minRows={2}
+                  placeholder="Kesimpulan atau penguatan konsep"
+                  value={form.data.kesimpulan}
+                  onChange={(val) => setData('kesimpulan', val)}
+                  onActivate={kesimpulanBind.onActivate}
+                  onSelectionChange={kesimpulanBind.onSelectionChange}
+                  registerElement={kesimpulanBind.registerElement}
+                />
+              </div>
+            </div>
           </fieldset>
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1 text-[13px] font-normal text-[var(--text-muted)]">
+          <fieldset className="form-section">
+            <legend className="form-section-title float-left w-full">
               Pelengkap
             </legend>
-            <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:gap-4">
-              <label htmlFor="lkpd-tautan" className="font-semibold text-[var(--text-muted)] sm:w-44 sm:pt-2.5 sm:shrink-0">
-                Tautan / File LKPD
-              </label>
-              <div className="sm:flex-1">
+            <div className="clear-both space-y-3.5">
+              <div className="form-field">
+                <label htmlFor="lkpd-tautan" className="form-label">
+                  Tautan / File LKPD
+                </label>
                 <FileUploadField
                   id="lkpd-tautan"
                   kind="dokumen"
                   value={form.tautan}
                   onChange={(url) => setForm({ ...form, tautan: url })}
                   placeholder="https://drive.google.com/... atau unggah PDF/Word"
-                  inputClassName="min-w-[180px] flex-1 min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm"
+                  inputClassName="form-control form-control-surface flex-1"
+                />
+              </div>
+              <div className="form-field">
+                <div className="flex items-center justify-between gap-2">
+                  <span id="lkpd-lbl-deskripsi" onClick={deskripsiBind.focus} className="form-label cursor-pointer">
+                    Deskripsi / Petunjuk Kerja Siswa
+                  </span>
+                  {hasDocContent(form.deskripsi) ? (
+                    <button
+                      type="button"
+                      onClick={() => rich.tidyField('deskripsi')}
+                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
+                    >
+                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
+                      <span>Rapikan</span>
+                    </button>
+                  ) : null}
+                </div>
+                <DocRichField
+                  id="lkpd-deskripsi"
+                  labelId="lkpd-lbl-deskripsi"
+                  minRows={2}
+                  placeholder="Ringkasan aktivitas atau instruksi pengerjaan LKPD"
+                  value={form.deskripsi}
+                  onChange={(val) => setForm({ ...form, deskripsi: val })}
+                  onActivate={deskripsiBind.onActivate}
+                  onSelectionChange={deskripsiBind.onSelectionChange}
+                  registerElement={deskripsiBind.registerElement}
                 />
               </div>
             </div>
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="font-semibold text-[var(--text-muted)]">Deskripsi / Petunjuk Kerja Siswa</span>
-              <textarea
-                rows={2}
-                placeholder="Ringkasan aktivitas atau instruksi pengerjaan LKPD"
-                value={form.deskripsi}
-                onChange={(e) => setForm({ ...form, deskripsi: e.target.value })}
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm"
-              />
-            </label>
           </fieldset>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
-              {saveMut.isPending ? 'Menyimpan...' : 'Simpan LKPD'}
+              {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.judul || 'Pratinjau LKPD'}
+        subtitle={
+          previewItem
+            ? `${previewItem.jenis} · Kelas ${previewItem.kelas} · ${previewItem.tahunPelajaran || tahun} Semester ${previewItem.semester || semester}`
+            : undefined
+        }
+        meta={
+          previewItem
+            ? [
+                { label: 'Jenis', value: previewItem.jenis },
+                { label: 'Kelas', value: previewItem.kelas },
+                { label: 'Alokasi Waktu', value: previewItem.data?.alokasi || '-' },
+                {
+                  label: 'Periode',
+                  value: `${previewItem.tahunPelajaran || tahun} · Semester ${previewItem.semester || semester}`,
+                },
+              ]
+            : []
+        }
+        sections={
+          previewItem
+            ? [
+                {
+                  fields: [
+                    { label: 'Tujuan Pembelajaran', value: previewItem.data?.tujuan || '', rich: true },
+                    { label: 'Alat dan Bahan', value: previewItem.data?.alatBahan || '', rich: true },
+                    { label: 'Langkah Kerja', value: previewItem.data?.langkahKerja || '', rich: true },
+                    { label: 'Pertanyaan / Tugas', value: previewItem.data?.pertanyaan || '', rich: true },
+                    { label: 'Kesimpulan', value: previewItem.data?.kesimpulan || '', rich: true },
+                    {
+                      label: 'Deskripsi / Petunjuk Kerja Siswa',
+                      value: previewItem.deskripsi || '',
+                      rich: true,
+                    },
+                    ...(safeHttpUrl(previewItem.tautan)
+                      ? [
+                          {
+                            label: 'Tautan / File',
+                            value: previewItem.tautan,
+                            href: safeHttpUrl(previewItem.tautan) ?? undefined,
+                          },
+                        ]
+                      : []),
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={previewItem ? () => openEdit(previewItem) : undefined}
+        onPrint={previewItem ? () => setPrintItem(previewItem) : undefined}
+      />
     </div>
   );
 }
@@ -1746,7 +2307,7 @@ export function SettingsView({ user, onLogout }: { user: UserSession; onLogout: 
               disabled={passMut.isPending}
               className="btn-action min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
-              {passMut.isPending ? 'Menyimpan...' : 'Simpan Password Baru'}
+              {passMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </form>
 

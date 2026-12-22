@@ -18,11 +18,15 @@ class JadwalController extends Controller
         $user = $request->user();
 
         $periode = PeriodeAktif::current();
+        $reqTahun = trim((string) $request->query('tahunPelajaran', ''));
+        $reqSemester = trim((string) $request->query('semester', ''));
+        $tahun = $reqTahun !== '' ? $reqTahun : $periode['tahun'];
+        $semester = $reqSemester !== '' ? PeriodeAktif::normalizeSemester($reqSemester) : $periode['semester'];
 
         $query = DB::table('jadwal_mengajar')
             ->select(['id', 'guru_nama', 'hari', 'jam_ke', 'kelas', 'mapel', 'keterangan', 'tahun_pelajaran', 'semester'])
-            ->where('tahun_pelajaran', $periode['tahun'])
-            ->where('semester', $periode['semester'])
+            ->where('tahun_pelajaran', $tahun)
+            ->where('semester', $semester)
             ->orderByDesc('id');
 
         if (! $user->isAdmin()) {

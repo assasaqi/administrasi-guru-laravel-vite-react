@@ -13,6 +13,9 @@
   type UserSession,
 } from '@madrasah/shared';
 import {
+  Calendar,
+  CalendarCheck,
+  ChalkboardTeacher,
   CircleNotch,
   Copy,
   DownloadSimple,
@@ -23,9 +26,11 @@ import {
   PencilSimple,
   Plus,
   Printer,
+  Student,
   Trash,
   UploadSimple,
   UserCircle,
+  UsersThree,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -41,6 +46,7 @@ import {
 import { useConfirm } from '../components/ConfirmDialog';
 import { DataTable } from '../components/DataTable';
 import { DatePickerInput } from '../components/DatePickerInput';
+import { DocPreviewModal } from '../components/DocPreviewModal';
 import { FileUploadField } from '../components/FileUploadField';
 import {
   LembagaKelasView,
@@ -48,7 +54,9 @@ import {
   LembagaPengaturanView,
 } from '../components/LembagaViews';
 import { ModalDialog } from '../components/ModalDialog';
+import { DocIdentity } from '../components/PelaksanaanShared';
 import { SettingsView } from '../components/PelaksanaanModules';
+import { PrintKop, PrintSignature } from '../components/PerangkatShared';
 import { KalenderView } from '../components/PerencanaanModules';
 import { TableRowActions } from '../components/TableRowActions';
 import { api } from '../lib/api';
@@ -111,6 +119,22 @@ function formatWaktuLogin(value: string): string {
   });
 }
 
+function formatWaktuLoginCompact(value: string): { tanggal: string; jam: string } {
+  const date = new Date(value.trim().replace(' ', 'T'));
+  if (Number.isNaN(date.getTime())) return { tanggal: value, jam: '' };
+  return {
+    tanggal: date.toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: '2-digit',
+    }),
+    jam: date.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+  };
+}
+
 export function AdminWorkspace({
   user,
   tab,
@@ -123,7 +147,7 @@ export function AdminWorkspace({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const { tahunPelajaranAktif, semesterAktif } = useLembagaProfil();
+  const { profil, tahunPelajaranAktif, semesterAktif } = useLembagaProfil();
 
   const statsQuery = useQuery({
     queryKey: ['admin', 'dashboard'],
@@ -157,6 +181,9 @@ export function AdminWorkspace({
 
   const [guruModalOpen, setGuruModalOpen] = useState(false);
   const [editingGuruId, setEditingGuruId] = useState<number | null>(null);
+  const [previewAkun, setPreviewAkun] = useState<GuruAccountItem | null>(null);
+  const [previewDaftarGuru, setPreviewDaftarGuru] = useState<DaftarGuruItem | null>(null);
+  const [previewSiswa, setPreviewSiswa] = useState<SiswaItem | null>(null);
   const [copyAkunSuccess, setCopyAkunSuccess] = useState(false);
   const [showAkunPassword, setShowAkunPassword] = useState(false);
   const [guruForm, setGuruForm] = useState({
@@ -578,12 +605,14 @@ export function AdminWorkspace({
         id: 'no',
         header: 'No',
         enableSorting: false,
+        meta: { printWidth: '7%' },
         cell: ({ row }) => row.index + 1,
       },
       {
         id: 'foto',
         header: 'Foto',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: () => (
           <span
             className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-fern-100 text-fern-600"
@@ -593,11 +622,12 @@ export function AdminWorkspace({
           </span>
         ),
       },
-      { accessorKey: 'username', header: 'Username' },
-      { accessorKey: 'nama', header: 'Nama' },
+      { accessorKey: 'username', header: 'Username', meta: { printWidth: '21%' } },
+      { accessorKey: 'nama', header: 'Nama', meta: { printWidth: '34%' } },
       {
         accessorKey: 'role',
         header: 'Peran',
+        meta: { printWidth: '19%' },
         cell: ({ row }) => (
           <span className="text-xs font-semibold text-[var(--text)]">
             {USER_ROLE_LABELS[row.original.role]}
@@ -607,6 +637,7 @@ export function AdminWorkspace({
       {
         accessorKey: 'status',
         header: 'Status',
+        meta: { printWidth: '19%' },
         cell: ({ row }) => (
           <span
             className={`inline-block rounded-md px-2 py-0.5 text-xs font-medium ${
@@ -623,10 +654,16 @@ export function AdminWorkspace({
         id: 'aksi',
         header: 'Aksi',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: ({ row }) => (
           <TableRowActions
             label={`Aksi akun ${row.original.username}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewAkun(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -656,42 +693,7 @@ export function AdminWorkspace({
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setShowAkunPassword(false);
-                openEditGuru(row.original);
-              }}
-              aria-label={`Edit akun ${row.original.username}`}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-[var(--primary)] px-2.5 text-xs font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
-            >
-              <PencilSimple size={13} aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus akun guru?',
-                  description: `Akun login "${row.original.username}" akan dihapus permanen.`,
-                });
-                if (yakin) {
-                  delGuru.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus akun ${row.original.username}`}
-              title="Hapus akun"
-              disabled={delGuru.isPending}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delGuru.isPending && delGuru.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -705,12 +707,14 @@ export function AdminWorkspace({
         id: 'no',
         header: 'No',
         enableSorting: false,
+        meta: { printWidth: '5%' },
         cell: ({ row }) => row.index + 1,
       },
       {
         id: 'foto',
         header: 'Foto',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: ({ row }) =>
           row.original.fotoUrl ? (
             <img
@@ -733,26 +737,31 @@ export function AdminWorkspace({
       {
         accessorKey: 'nuptkNik',
         header: 'NIK/NUPTK',
+        meta: { printWidth: '18%' },
         cell: ({ row }) => row.original.nuptkNik || '-',
       },
       {
         accessorKey: 'nama',
         header: 'Nama',
+        meta: { printWidth: '28%' },
         cell: ({ row }) => row.original.nama,
       },
       {
         accessorKey: 'pendidikan',
         header: 'Pendidikan',
+        meta: { printWidth: '17%' },
         cell: ({ row }) => row.original.pendidikan || '-',
       },
       {
         accessorKey: 'waliKelas',
         header: 'Wali Kelas',
+        meta: { printWidth: '19%' },
         cell: ({ row }) => row.original.waliKelas || '',
       },
       {
         id: 'jtm',
         header: 'JTM',
+        meta: { printWidth: '13%' },
         accessorFn: (r) => jtmByTeacher.get(r.nama.trim().toLowerCase()) ?? 0,
         cell: ({ row }) => jtmByTeacher.get(row.original.nama.trim().toLowerCase()) ?? 0,
       },
@@ -760,10 +769,16 @@ export function AdminWorkspace({
         id: 'aksi',
         header: 'Aksi',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: ({ row }) => (
           <TableRowActions
             label={`Aksi guru ${row.original.nama}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewDaftarGuru(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -805,39 +820,7 @@ export function AdminWorkspace({
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEditDaftarGuru(row.original)}
-              aria-label={`Edit guru ${row.original.nama}`}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-[var(--primary)] px-2.5 text-xs font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
-            >
-              <PencilSimple size={13} aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus data guru?',
-                  description: `Guru "${row.original.nama}" beserta akun loginnya akan dihapus.`,
-                });
-                if (yakin) {
-                  delDaftarGuru.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus guru ${row.original.nama}`}
-              title="Hapus guru"
-              disabled={delDaftarGuru.isPending}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delDaftarGuru.isPending && delDaftarGuru.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -851,12 +834,14 @@ export function AdminWorkspace({
         id: 'no',
         header: 'No',
         enableSorting: false,
+        meta: { printWidth: '5%' },
         cell: ({ row }) => row.index + 1,
       },
       {
         id: 'foto',
         header: 'Foto',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: ({ row }) =>
           row.original.fotoUrl ? (
             <img
@@ -879,27 +864,36 @@ export function AdminWorkspace({
       {
         accessorKey: 'nis',
         header: 'NIS',
+        meta: { printWidth: '14%' },
         cell: ({ row }) => row.original.nis || '-',
       },
       {
         accessorKey: 'nisn',
         header: 'NISN',
+        meta: { printWidth: '16%' },
         cell: ({ row }) => row.original.nisn || '-',
       },
-      { accessorKey: 'nama', header: 'Nama' },
+      { accessorKey: 'nama', header: 'Nama', meta: { printWidth: '50%' } },
       {
         accessorKey: 'status',
         header: 'Status',
+        meta: { printWidth: '15%' },
         cell: ({ row }) => row.original.status,
       },
       {
         id: 'aksi',
         header: 'Aksi',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: ({ row }) => (
           <TableRowActions
             label={`Aksi siswa ${row.original.nama}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewSiswa(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -926,38 +920,7 @@ export function AdminWorkspace({
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEditSiswa(row.original)}
-              aria-label={`Edit siswa ${row.original.nama}`}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-[var(--primary)] px-2.5 text-xs font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
-            >
-              <PencilSimple size={13} aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus data siswa?',
-                  description: `Data siswa "${row.original.nama}" akan dihapus.`,
-                });
-                if (yakin) {
-                  delSiswa.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus siswa ${row.original.nama}`}
-              disabled={delSiswa.isPending}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delSiswa.isPending && delSiswa.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -1007,11 +970,11 @@ export function AdminWorkspace({
   }
 
   if (tab === 'lembaga_mapel') {
-    return <LembagaMapelView />;
+    return <LembagaMapelView user={user} />;
   }
 
   if (tab === 'lembaga_kelas') {
-    return <LembagaKelasView />;
+    return <LembagaKelasView user={user} />;
   }
 
   if (tab === 'pengaturan') {
@@ -1028,83 +991,138 @@ export function AdminWorkspace({
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
             {[
-              { label: 'Akun Pengguna', value: stats?.guru ?? 0, target: 'akun' as AdminTab },
-              { label: 'Data Guru', value: stats?.daftarGuru ?? 0, target: 'guru' as AdminTab },
-              { label: 'Data Murid', value: stats?.siswa ?? 0, target: 'murid' as AdminTab },
-              { label: 'Agenda Kalender', value: stats?.kalender ?? 0, target: 'kalender' as AdminTab },
-              { label: 'Mengajar', value: stats?.jadwal ?? 0, target: 'jadwal' as AdminTab },
-            ].map((card) => (
-              <button
-                key={card.label}
-                type="button"
-                onClick={() => void navigate({ to: '/admin', search: { tab: card.target } })}
-                className="text-left rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-2 shadow-[var(--shadow)] hover:border-[var(--primary)] transition-colors cursor-pointer sm:rounded-2xl sm:p-4"
-              >
-                <div className="text-[9px] leading-tight text-[var(--text-muted)] sm:text-xs">{card.label}</div>
-                <div className="mt-0.5 text-base font-semibold text-[var(--primary)] sm:mt-1 sm:text-2xl">{card.value}</div>
-              </button>
-            ))}
+              {
+                label: 'Akun Pengguna',
+                value: stats?.guru ?? 0,
+                target: 'akun' as AdminTab,
+                icon: UsersThree,
+                iconTone: 'bg-violet-100 text-violet-700',
+              },
+              {
+                label: 'Data Guru',
+                value: stats?.daftarGuru ?? 0,
+                target: 'guru' as AdminTab,
+                icon: ChalkboardTeacher,
+                iconTone: 'bg-indigo-100 text-indigo-700',
+              },
+              {
+                label: 'Data Murid',
+                value: stats?.siswa ?? 0,
+                target: 'murid' as AdminTab,
+                icon: Student,
+                iconTone: 'bg-amber-100 text-amber-700',
+              },
+              {
+                label: 'Agenda Kalender',
+                value: stats?.kalender ?? 0,
+                target: 'kalender' as AdminTab,
+                icon: Calendar,
+                iconTone: 'bg-rose-100 text-rose-700',
+              },
+              {
+                label: 'Mengajar',
+                value: stats?.jadwal ?? 0,
+                target: 'jadwal' as AdminTab,
+                icon: CalendarCheck,
+                iconTone: 'bg-sky-100 text-sky-700',
+              },
+            ].map((card) => {
+              const CardIcon = card.icon;
+              return (
+                <button
+                  key={card.label}
+                  type="button"
+                  onClick={() => void navigate({ to: '/admin', search: { tab: card.target } })}
+                  className="relative flex min-w-0 flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-2 text-left shadow-[var(--shadow)] transition-colors hover:border-[var(--primary)] cursor-pointer sm:rounded-2xl sm:p-4"
+                >
+                  <span
+                    className={`absolute right-2 top-2 inline-flex h-6 w-6 items-center justify-center rounded-lg ring-1 ring-black/5 sm:right-3 sm:top-3 sm:h-7 sm:w-7 ${card.iconTone}`}
+                    aria-hidden="true"
+                  >
+                    <CardIcon size={14} weight="duotone" />
+                  </span>
+                  <span className="min-w-0 pr-7 sm:pr-8">
+                    <span className="block text-[9px] leading-tight text-[var(--text-muted)] sm:text-xs">
+                      {card.label}
+                    </span>
+                    <span className="mt-0.5 block text-base font-semibold text-[var(--primary)] sm:mt-1 sm:text-2xl">
+                      {card.value}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">Log Login Pengguna</h2>
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-3 shadow-[var(--shadow)] space-y-2.5 sm:p-5 sm:space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 max-sm:justify-center">
+              <h2 className="text-base font-semibold max-sm:text-center">Log Login Pengguna</h2>
             </div>
 
             <div
               tabIndex={0}
               role="region"
               aria-label="Log Login Pengguna"
-              className="table-wrapper rounded-xl border border-[var(--border-subtle)]"
+              className="table-wrapper table-wrapper-compact rounded-xl border border-[var(--border-subtle)] max-sm:mx-auto max-sm:w-full max-sm:max-w-[310px]"
             >
-              <table className="w-full text-left text-xs sm:min-w-[520px]">
-                <thead className="bg-[var(--surface-muted)] text-[13px] font-normal text-[var(--text-muted)]">
+              <table className="w-full text-left text-[11px] sm:min-w-[520px] sm:text-xs">
+                <thead className="bg-[var(--surface-muted)] text-[11px] font-normal text-[var(--text-muted)] sm:text-[13px]">
                   <tr>
-                    <th scope="col" className="px-3 py-2">Pengguna</th>
+                    <th scope="col" className="px-2 py-1.5 sm:px-3 sm:py-2">Pengguna</th>
                     <th scope="col" className="hidden px-3 py-2 sm:table-cell">Peran</th>
-                    <th scope="col" className="px-3 py-2">Waktu Login</th>
+                    <th scope="col" className="w-[78px] px-1.5 py-1.5 sm:w-auto sm:whitespace-nowrap sm:px-3 sm:py-2">
+                      Waktu
+                      <span className="hidden sm:inline"> Login</span>
+                    </th>
                     <th scope="col" className="hidden px-3 py-2 sm:table-cell">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {loginLogsQuery.isPending ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-4 text-center text-[var(--text-muted)]">
+                      <td colSpan={4} className="px-2 py-4 text-center text-[var(--text-muted)] sm:px-3">
                         Memuat riwayat login...
                       </td>
                     </tr>
                   ) : loginLogsQuery.data && loginLogsQuery.data.items.length > 0 ? (
-                    loginLogsQuery.data.items.map((log) => (
-                      <tr key={log.id}>
-                        <td className="px-3 py-2">
-                          <div className="font-medium text-[var(--text)]">{log.nama}</div>
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            <span className="sm:hidden">{USER_ROLE_LABELS[log.role]} · </span>
-                            {log.username}
-                          </div>
-                        </td>
-                        <td className="hidden px-3 py-2 text-[var(--text-muted)] sm:table-cell">
-                          {USER_ROLE_LABELS[log.role]}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-[var(--text-muted)]">
-                          {formatWaktuLogin(log.loggedInAt)}
-                        </td>
-                        <td className="hidden px-3 py-2 sm:table-cell">
-                          <span
-                            className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-medium ${
-                              log.loggedOutAt
-                                ? 'bg-[var(--nav-hover-bg)] text-[var(--text-muted)]'
-                                : 'bg-[var(--success-bg)] text-[var(--success)]'
-                            }`}
-                          >
-                            {log.loggedOutAt ? 'Selesai' : 'Masih login'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
+                    loginLogsQuery.data.items.map((log) => {
+                      const compactTime = formatWaktuLoginCompact(log.loggedInAt);
+                      return (
+                        <tr key={log.id}>
+                          <td className="min-w-0 px-2 py-1.5 sm:px-3 sm:py-2">
+                            <div className="break-words font-medium text-[var(--text)]">{log.nama}</div>
+                            <div className="break-all text-[10px] text-[var(--text-muted)]">
+                              <span className="sm:hidden">{USER_ROLE_LABELS[log.role]} · </span>
+                              {log.username}
+                            </div>
+                          </td>
+                          <td className="hidden px-3 py-2 text-[var(--text-muted)] sm:table-cell">
+                            {USER_ROLE_LABELS[log.role]}
+                          </td>
+                          <td className="w-[78px] px-1.5 py-1.5 text-[10px] text-[var(--text-muted)] sm:w-auto sm:whitespace-nowrap sm:px-3 sm:py-2 sm:text-xs">
+                            <div className="sm:hidden leading-tight">
+                              <div className="font-medium text-[var(--text)]">{compactTime.tanggal}</div>
+                              {compactTime.jam ? <div>{compactTime.jam}</div> : null}
+                            </div>
+                            <span className="hidden sm:inline">{formatWaktuLogin(log.loggedInAt)}</span>
+                          </td>
+                          <td className="hidden px-3 py-2 sm:table-cell">
+                            <span
+                              className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-medium ${
+                                log.loggedOutAt
+                                  ? 'bg-[var(--nav-hover-bg)] text-[var(--text-muted)]'
+                                  : 'bg-[var(--success-bg)] text-[var(--success)]'
+                              }`}
+                            >
+                              {log.loggedOutAt ? 'Selesai' : 'Masih login'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
                   ) : (
                     <tr>
-                      <td colSpan={4} className="px-3 py-4 text-center text-[var(--text-muted)]">
+                      <td colSpan={4} className="px-2 py-4 text-center text-[var(--text-muted)] sm:px-3">
                         Belum ada riwayat login.
                       </td>
                     </tr>
@@ -1118,8 +1136,8 @@ export function AdminWorkspace({
 
       {tab === 'akun' ? (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none">
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-4 max-sm:flex-col max-sm:items-center max-sm:text-center">
               <div>
                 <h1 className="text-[13px] font-medium">Admin Aplikasi</h1>
               </div>
@@ -1132,13 +1150,33 @@ export function AdminWorkspace({
                 className="btn-add inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer no-print"
               >
                 <Plus size={16} weight="bold" aria-hidden="true" />
-                <span className="max-sm:sr-only">Tambah</span>
+                <span>Tambah</span>
               </button>
+            </div>
+
+            <div className="print-only">
+              <PrintKop
+                profil={profil}
+                title="Daftar Akun Admin"
+                subtitle={`Tahun Pelajaran ${tahunPelajaranAktif} — Semester ${semesterAktif}`}
+              />
+              <DocIdentity
+                rows={[
+                  { label: 'Madrasah', value: profil?.namaMadrasah || '-' },
+                  { label: 'Jumlah Akun', value: `${adminAccountList.length} akun` },
+                  {
+                    label: 'Tahun / Semester',
+                    value: `${tahunPelajaranAktif} — Semester ${semesterAktif}`,
+                  },
+                  { label: 'Dicetak Oleh', value: user.nama },
+                ]}
+              />
             </div>
 
             <DataTable
               data={adminAccountList}
               columns={guruCols}
+              hideHeaderOnPrint
               searchPlaceholder="Cari username atau nama..."
               emptyMessage="Belum ada akun admin tersimpan."
               pageSizeOptions={[10, 25, 50, 100]}
@@ -1171,6 +1209,7 @@ export function AdminWorkspace({
                 </div>
               }
             />
+            <PrintSignature profil={profil} user={user} signerLabel="Admin Madrasah" />
           </div>
 
           <ModalDialog
@@ -1277,11 +1316,7 @@ export function AdminWorkspace({
                   disabled={addGuru.isPending}
                   className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
                 >
-                  {addGuru.isPending
-                    ? 'Menyimpan...'
-                    : editingGuruId !== null
-                      ? 'Perbarui Akun'
-                      : 'Simpan Akun'}
+                  {addGuru.isPending ? 'Menyimpan...' : 'Simpan'}
                 </button>
               </div>
             </form>
@@ -1291,19 +1326,19 @@ export function AdminWorkspace({
 
       {tab === 'guru' ? (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none">
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-4 max-sm:flex-col max-sm:items-center max-sm:text-center">
               <div>
                 <h1 className="text-[13px] font-medium">Data Guru</h1>
               </div>
-              <div className="flex flex-wrap items-center gap-2 no-print">
+              <div className="action-row-scroll no-print max-sm:mx-auto">
                 <button
                   type="button"
                   onClick={openAddDaftarGuru}
                   className="btn-add inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
                 >
                   <Plus size={16} weight="bold" aria-hidden="true" />
-                  <span className="max-sm:sr-only">Tambah</span>
+                  <span>Tambah</span>
                 </button>
                 <button
                   type="button"
@@ -1321,7 +1356,7 @@ export function AdminWorkspace({
             </div>
 
             {generatedPasswordNotice ? (
-              <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--success)]/30 bg-[var(--success-bg)] px-4 py-3 text-center text-sm text-[var(--success)]">
+              <div className="no-print flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--success)]/30 bg-[var(--success-bg)] px-4 py-3 text-center text-sm text-[var(--success)]">
                 <span>
                   Akun guru <strong>{generatedPasswordNotice.nama}</strong> siap digunakan — Username:{' '}
                   <code className="font-mono font-semibold">{generatedPasswordNotice.username}</code> ·
@@ -1338,9 +1373,29 @@ export function AdminWorkspace({
               </div>
             ) : null}
 
+            <div className="print-only">
+              <PrintKop
+                profil={profil}
+                title="Data Guru"
+                subtitle={`Tahun Pelajaran ${tahunPelajaranAktif} — Semester ${semesterAktif}`}
+              />
+              <DocIdentity
+                rows={[
+                  { label: 'Madrasah', value: profil?.namaMadrasah || '-' },
+                  { label: 'Jumlah Guru', value: `${daftarGuruList.length} guru` },
+                  {
+                    label: 'Tahun / Semester',
+                    value: `${tahunPelajaranAktif} — Semester ${semesterAktif}`,
+                  },
+                  { label: 'Dicetak Oleh', value: user.nama },
+                ]}
+              />
+            </div>
+
             <DataTable
               data={daftarGuruList}
               columns={daftarGuruCols}
+              hideHeaderOnPrint
               searchPlaceholder="Cari NIK/NUPTK atau nama..."
               emptyMessage="Belum ada data guru tersimpan."
               pageSizeOptions={[10, 25, 50, 100]}
@@ -1373,6 +1428,7 @@ export function AdminWorkspace({
                 </div>
               }
             />
+            <PrintSignature profil={profil} user={user} signerLabel="Admin Madrasah" />
           </div>
 
           <ModalDialog
@@ -1584,11 +1640,7 @@ export function AdminWorkspace({
                   disabled={addDaftarGuru.isPending}
                   className="min-h-[42px] rounded-xl bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
                 >
-                  {addDaftarGuru.isPending
-                    ? 'Menyimpan...'
-                    : editingDaftarGuruId !== null
-                      ? 'Simpan Perubahan'
-                      : 'Simpan'}
+                  {addDaftarGuru.isPending ? 'Menyimpan...' : 'Simpan'}
                 </button>
               </div>
             </form>
@@ -1682,22 +1734,22 @@ export function AdminWorkspace({
 
       {tab === 'murid' ? (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-              <div className="space-y-1.5">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none">
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-4 max-sm:flex-col max-sm:items-center max-sm:text-center">
+              <div className="space-y-1.5 max-sm:flex max-sm:flex-col max-sm:items-center">
                 <h1 className="text-[13px] font-medium">Data Siswa</h1>
                 <span className="inline-flex min-h-[30px] items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 text-xs font-medium text-[var(--text-muted)]">
                   Periode aktif: {tahunPelajaranAktif} · Semester {semesterAktif}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 no-print">
+              <div className="action-row-scroll no-print max-sm:mx-auto">
                 <button
                   type="button"
                   onClick={openAddSiswa}
                   className="btn-add inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[var(--success)] px-4 text-sm font-medium text-white hover:opacity-90 cursor-pointer"
                 >
                   <Plus size={16} weight="bold" aria-hidden="true" />
-                  <span className="max-sm:sr-only">Tambah</span>
+                  <span>Tambah</span>
                 </button>
                 <button
                   type="button"
@@ -1757,9 +1809,29 @@ export function AdminWorkspace({
               </label>
             </div>
 
+            <div className="print-only">
+              <PrintKop
+                profil={profil}
+                title="Data Siswa"
+                subtitle={`Tahun Pelajaran ${tahunPelajaranAktif} — Semester ${semesterAktif}`}
+              />
+              <DocIdentity
+                rows={[
+                  { label: 'Madrasah', value: profil?.namaMadrasah || '-' },
+                  { label: 'Jumlah Siswa', value: `${filteredSiswa.length} siswa` },
+                  {
+                    label: 'Tahun / Semester',
+                    value: `${tahunPelajaranAktif} — Semester ${semesterAktif}`,
+                  },
+                  { label: 'Dicetak Oleh', value: user.nama },
+                ]}
+              />
+            </div>
+
             <DataTable
               data={filteredSiswa}
               columns={siswaCols}
+              hideHeaderOnPrint
               searchPlaceholder="Cari NIS, NISN, atau nama..."
               emptyMessage={`Belum ada data siswa untuk tahun pelajaran ${tahunPelajaranAktif} · Semester ${semesterAktif} pada filter ini.`}
               pageSizeOptions={[10, 25, 50, 100]}
@@ -1792,6 +1864,7 @@ export function AdminWorkspace({
                 </div>
               }
             />
+            <PrintSignature profil={profil} user={user} signerLabel="Admin Madrasah" />
           </div>
 
           <ModalDialog
@@ -2059,6 +2132,97 @@ export function AdminWorkspace({
           </ModalDialog>
         </div>
       ) : null}
+
+      <DocPreviewModal
+        open={previewAkun !== null}
+        onClose={() => setPreviewAkun(null)}
+        title={previewAkun?.nama || 'Detail Akun'}
+        subtitle={previewAkun ? `@${previewAkun.username} · ${USER_ROLE_LABELS[previewAkun.role]}` : undefined}
+        meta={
+          previewAkun
+            ? [
+                { label: 'Username', value: previewAkun.username },
+                { label: 'Nama', value: previewAkun.nama },
+                { label: 'Peran', value: USER_ROLE_LABELS[previewAkun.role] },
+                { label: 'Status', value: previewAkun.status },
+                { label: 'Mata Pelajaran', value: previewAkun.mapel || '-' },
+              ]
+            : []
+        }
+        onEdit={
+          previewAkun
+            ? () => {
+                setShowAkunPassword(false);
+                openEditGuru(previewAkun);
+              }
+            : undefined
+        }
+        onPrint={() => window.print()}
+      />
+
+      <DocPreviewModal
+        open={previewDaftarGuru !== null}
+        onClose={() => setPreviewDaftarGuru(null)}
+        title={previewDaftarGuru?.nama || 'Detail Data Guru'}
+        subtitle={
+          previewDaftarGuru
+            ? `NUPTK/NIK: ${previewDaftarGuru.nuptkNik || '-'}${previewDaftarGuru.waliKelas ? ` · Wali Kelas ${previewDaftarGuru.waliKelas}` : ''}`
+            : undefined
+        }
+        meta={
+          previewDaftarGuru
+            ? [
+                { label: 'NUPTK / NIK', value: previewDaftarGuru.nuptkNik || '-' },
+                { label: 'NIP', value: previewDaftarGuru.nip || '-' },
+                { label: 'Jenis Kelamin', value: previewDaftarGuru.jk || '-' },
+                { label: 'Pendidikan', value: previewDaftarGuru.pendidikan || '-' },
+                { label: 'Wali Kelas', value: previewDaftarGuru.waliKelas || '-' },
+                {
+                  label: 'JTM',
+                  value: `${jtmByTeacher.get(previewDaftarGuru.nama.trim().toLowerCase()) ?? 0} JP`,
+                },
+                {
+                  label: 'Tempat, Tanggal Lahir',
+                  value:
+                    [previewDaftarGuru.tempatLahir, previewDaftarGuru.tanggalLahir]
+                      .filter(Boolean)
+                      .join(', ') || '-',
+                },
+              ]
+            : []
+        }
+        onEdit={previewDaftarGuru ? () => openEditDaftarGuru(previewDaftarGuru) : undefined}
+        onPrint={() => window.print()}
+      />
+
+      <DocPreviewModal
+        open={previewSiswa !== null}
+        onClose={() => setPreviewSiswa(null)}
+        title={previewSiswa?.nama || 'Detail Data Murid'}
+        subtitle={
+          previewSiswa ? `Kelas ${previewSiswa.kelas || '-'} · Status ${previewSiswa.status}` : undefined
+        }
+        meta={
+          previewSiswa
+            ? [
+                { label: 'NIS', value: previewSiswa.nis || '-' },
+                { label: 'NISN', value: previewSiswa.nisn || '-' },
+                { label: 'Kelas', value: previewSiswa.kelas || '-' },
+                { label: 'Jenis Kelamin', value: previewSiswa.jk === 'P' ? 'Perempuan (P)' : 'Laki-laki (L)' },
+                { label: 'Status', value: previewSiswa.status },
+                {
+                  label: 'Tempat, Tanggal Lahir',
+                  value:
+                    [previewSiswa.tempatLahir, previewSiswa.tanggalLahir]
+                      .filter(Boolean)
+                      .join(', ') || '-',
+                },
+              ]
+            : []
+        }
+        onEdit={previewSiswa ? () => openEditSiswa(previewSiswa) : undefined}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }

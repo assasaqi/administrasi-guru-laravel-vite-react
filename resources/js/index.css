@@ -27,6 +27,7 @@
   --text: #12240a;
   --text-muted: #3d5233;
   --border: #6f8862;
+  --border-input: #b6cda6;
   --border-subtle: #dcead2;
   --primary: #386e1d;
   --primary-hover: #234512;
@@ -103,6 +104,7 @@ li {
 /* Chip agenda kalender tetap ringkas walau target sentuh global 44px. */
 button.calendar-chip {
   min-block-size: 20px;
+  min-inline-size: 26px;
 }
 
 /* Sel tanggal di mini-kalender tahunan: 30px cukup, spacing-nya rapat. */
@@ -131,6 +133,509 @@ textarea:user-valid {
   border-color: var(--success);
 }
 
+/* Sistem form input terpadu: rapi, responsif, dan konsisten di semua halaman & modal. */
+form :where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], .date-picker-native),
+  select,
+  textarea
+) {
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+form :where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], .date-picker-native),
+  select,
+  textarea
+):hover:not(:disabled) {
+  border-color: var(--border);
+}
+
+form :where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], .date-picker-native),
+  select,
+  textarea
+):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+  background-color: var(--surface);
+}
+
+@media (pointer: coarse) {
+  form :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]),
+    select,
+    textarea
+  ) {
+    font-size: max(1rem, 1em);
+  }
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+
+.form-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.form-control {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-input);
+  background-color: var(--surface-muted);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.form-control-surface {
+  background-color: var(--surface);
+}
+
+.form-textarea {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-input);
+  background-color: var(--surface-muted);
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text);
+  resize: vertical;
+  field-sizing: content;
+  height: auto;
+  min-block-size: 3.5lh;
+  max-block-size: 16lh;
+}
+
+.form-textarea-surface {
+  background-color: var(--surface);
+}
+
+/* Textarea gaya lembar dokumen (Modul Ajar): 1 kolom lega, tinggi mengalir mengikuti isi. */
+.doc-textarea {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-input);
+  background-color: var(--surface);
+  padding: 0.75rem 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--text);
+  resize: vertical;
+  field-sizing: content;
+  height: auto;
+  min-block-size: 4lh;
+  max-block-size: 48lh;
+}
+
+/* Toolbar format & perapihan tulisan Modul Ajar (WAI-ARIA toolbar). */
+.doc-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem;
+  background-color: color-mix(in srgb, var(--surface) 96%, transparent);
+  padding: 0.375rem 0.5rem;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+}
+
+.doc-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .doc-toolbar {
+    padding-inline-end: 1.5rem;
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+}
+
+@media (min-width: 640px) {
+  .doc-toolbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+.doc-toolbar-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.2rem;
+  scroll-snap-align: start;
+}
+
+.doc-toolbar-sep {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: 0;
+  block-size: 1.25rem;
+  margin-inline: 0.125rem;
+  border-inline-start: 1px solid var(--border-subtle);
+}
+
+.doc-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-inline-size: 34px;
+  min-block-size: 34px;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  padding-inline: 0.4rem;
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.doc-toolbar-btn-labeled {
+  padding-inline: 0.625rem;
+}
+
+.doc-toolbar-btn-accent {
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  background-color: color-mix(in srgb, var(--nav-active-bg) 65%, var(--surface));
+  color: var(--nav-active-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .doc-toolbar-btn {
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+}
+
+@media (hover: hover) {
+  .doc-toolbar-btn:not([aria-disabled="true"]):hover {
+    background-color: var(--nav-hover-bg);
+  }
+
+  .doc-toolbar-btn-accent:not([aria-disabled="true"]):hover {
+    background-color: var(--nav-active-bg);
+    border-color: var(--primary);
+  }
+}
+
+.doc-toolbar-btn[aria-pressed="true"] {
+  background-color: var(--nav-active-bg);
+  color: var(--nav-active-text);
+  border-color: var(--primary);
+}
+
+.doc-toolbar-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.doc-toolbar-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .doc-toolbar-btn {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .doc-toolbar-btn[aria-pressed="true"] {
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .doc-toolbar-sep {
+    border-inline-start-color: ButtonText;
+  }
+}
+
+/* Editor & renderer rich-text lembar dokumen Modul Ajar. */
+.doc-rich-editor {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-input);
+  background-color: var(--surface);
+  padding: 0.75rem 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: var(--text);
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .doc-rich-editor {
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+}
+
+@media (hover: hover) {
+  .doc-rich-editor:hover {
+    border-color: var(--border);
+  }
+}
+
+.doc-rich-editor:focus,
+.doc-rich-editor:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+  background-color: var(--surface);
+}
+
+.doc-rich-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline: 0.875rem;
+  color: var(--text-muted);
+  opacity: 0.75;
+  pointer-events: none;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 639px) {
+  .doc-rich-editor {
+    font-size: 1rem;
+  }
+}
+
+.doc-rich-editor p,
+.doc-rich-content p {
+  margin: 0 0 0.45em;
+}
+
+.doc-rich-editor p:last-child,
+.doc-rich-content p:last-child {
+  margin-block-end: 0;
+}
+
+.doc-rich-editor ul,
+.doc-rich-content ul {
+  list-style-type: disc;
+  padding-inline-start: 1.5rem;
+  margin: 0.25em 0 0.5em;
+}
+
+.doc-rich-editor ol,
+.doc-rich-content ol {
+  list-style-type: decimal;
+  padding-inline-start: 1.5rem;
+  margin: 0.25em 0 0.5em;
+}
+
+.doc-rich-editor ul:last-child,
+.doc-rich-editor ol:last-child,
+.doc-rich-content ul:last-child,
+.doc-rich-content ol:last-child {
+  margin-block-end: 0;
+}
+
+.doc-rich-editor li,
+.doc-rich-content li {
+  margin-block: 0.15em;
+}
+
+.doc-rich-editor strong,
+.doc-rich-editor b,
+.doc-rich-content strong,
+.doc-rich-content b {
+  font-weight: 700;
+}
+
+.doc-rich-editor em,
+.doc-rich-editor i,
+.doc-rich-content em,
+.doc-rich-content i {
+  font-style: italic;
+}
+
+.doc-rich-editor u,
+.doc-rich-content u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.doc-align-left {
+  text-align: left;
+}
+
+.doc-align-center {
+  text-align: center;
+}
+
+.doc-align-right {
+  text-align: right;
+}
+
+.doc-align-justify {
+  text-align: justify;
+}
+
+/* Varian kotak editor mandiri (toolbar menempel menyatu dengan area teks di modal/form). */
+.doc-rich-box {
+  border-radius: 0.625rem;
+  border: 1px solid var(--border-input);
+  background-color: var(--surface-muted);
+  overflow: hidden;
+}
+
+.doc-rich-box-surface {
+  background-color: var(--surface);
+}
+
+.doc-rich-box .doc-toolbar {
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  background-color: var(--surface-muted);
+  backdrop-filter: none;
+}
+
+.doc-rich-box .doc-rich-editor {
+  border: 0;
+  border-radius: 0;
+  background-color: var(--surface);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  padding: 0.625rem 0.75rem;
+}
+
+.doc-rich-box .doc-rich-editor:focus,
+.doc-rich-box .doc-rich-editor:focus-visible {
+  outline: none;
+}
+
+.doc-rich-box:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
+.doc-toolbar-compact {
+  padding: 0.25rem 0.375rem;
+  gap: 0.25rem;
+}
+
+.doc-toolbar-compact .doc-toolbar-btn {
+  min-inline-size: 30px;
+  min-block-size: 30px;
+}
+
+@media (pointer: coarse) {
+  .doc-toolbar-compact .doc-toolbar-btn {
+    min-inline-size: 40px;
+    min-block-size: 40px;
+  }
+}
+
+/* Tampilan teks kaya di dalam sel tabel (layar & cetak): padat dan rapi. */
+.doc-rich-table p {
+  margin: 0 0 0.25em;
+}
+
+.doc-rich-table p:last-child {
+  margin-block-end: 0;
+}
+
+.doc-rich-table ul,
+.doc-rich-table ol {
+  margin: 0.15em 0 0.25em;
+  padding-inline-start: 1.15rem;
+}
+
+.doc-rich-table li {
+  margin-block: 0.05em;
+}
+
+.form-section {
+  min-inline-size: 0;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-muted);
+  padding: 1rem;
+}
+
+.form-section-title {
+  margin-inline: -1rem;
+  margin-block-end: 0.875rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-inline: 1rem;
+  padding-block-end: 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem 1rem;
+}
+
+@media (min-width: 640px) {
+  .form-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.form-actions {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.5rem;
+  margin-inline: -1rem;
+  margin-block-start: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+  padding-inline: 1rem;
+  padding-block-start: 1rem;
+}
+
+@media (min-width: 640px) {
+  .form-actions {
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
+  }
+}
+
 .table-wrapper {
   overflow: auto;
   max-inline-size: 100%;
@@ -146,8 +651,12 @@ textarea:user-valid {
 /* Di layar sempit beri lebar minimum agar kolom tidak gepeng; wrapper tetap
    yang scroll horizontal, bukan halaman. Tabel kosong tidak perlu dilebarkan. */
 @container (inline-size < 600px) {
-  .table-wrapper:not([data-empty]) table {
+  .table-wrapper:not([data-empty], .table-wrapper-compact) table {
     min-inline-size: 36rem;
+  }
+
+  .table-wrapper.table-wrapper-compact table {
+    min-inline-size: 0;
   }
 
   /* Tabel kosong di ponsel: sembunyikan judul kolom, tampilkan pesan penuh. */
@@ -156,10 +665,60 @@ textarea:user-valid {
   }
 }
 
+@media (max-width: 639px) {
+  .table-wrapper.table-wrapper-compact table {
+    min-inline-size: 0;
+    table-layout: fixed;
+  }
+
+  .table-wrapper.table-wrapper-compact td {
+    overflow-wrap: anywhere;
+  }
+}
+
 .table-wrapper thead th {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
+}
+
+/* Skala ringkas tabel matriks (Prosem/KKTP/ATP) di layar agar kolom bulan/pekan
+   tidak menyita lebar dan kolom Tujuan Pembelajaran tampil lebih lega & rendah. */
+@media screen {
+  .table-wrapper table.program-matrix {
+    font-size: 0.6875rem; /* 11px */
+    line-height: 1.35;
+  }
+
+  .table-wrapper table.program-matrix thead th {
+    font-size: 0.6875rem;
+    line-height: 1.25;
+  }
+
+  .table-wrapper table.program-matrix .prosem-month-th {
+    font-size: 0.625rem; /* 10px */
+    width: 5rem;
+    white-space: nowrap;
+  }
+
+  .table-wrapper table.program-matrix .prosem-week-cell {
+    font-size: 0.625rem;
+    width: 1rem;
+    min-width: 1rem;
+    padding-inline: 0;
+  }
+
+  .table-wrapper table.perangkat-matrix,
+  .table-wrapper table.atp-table {
+    font-size: 0.71875rem; /* 11.5px */
+    line-height: 1.38;
+  }
+
+  .table-wrapper table.perangkat-matrix thead th,
+  .table-wrapper table.atp-table thead th {
+    font-size: 0.71875rem;
+    line-height: 1.25;
+  }
 }
 
 /* Scrollbar: hanya warna yang disesuaikan lewat `:root` (diwariskan tanpa
@@ -279,6 +838,33 @@ dialog::backdrop {
   white-space: nowrap;
 }
 
+/* Baris tombol aksi & baris filter halaman: selalu satu baris dan dapat
+   digeser horizontal saat melebihi lebar layar (terutama di ponsel). */
+.action-row-scroll,
+.filter-row-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.action-row-scroll::-webkit-scrollbar,
+.filter-row-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.action-row-scroll > *,
+.filter-row-scroll > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 /* Pil tunggal (tab halaman, filter kategori) dengan bentuk yang seragam. */
 .chip {
   display: inline-flex;
@@ -309,43 +895,26 @@ dialog::backdrop {
   background: var(--nav-hover-bg);
 }
 
-/* Sistem tombol fungsi di ponsel: tombol aksi memakai kotak 44px dengan
-   sudut 12px agar sejajar dengan pilihan filter dan tab. */
+/* Sistem tombol fungsi di ponsel: tetap berlabel dengan tinggi 44px dan
+   sudut 12px agar seragam dengan pilihan filter dan tab, serta satu baris
+   geser bila melebihi lebar layar. */
 @media (max-width: 639px) {
-  .btn-add {
-    inline-size: 44px;
-    min-inline-size: 44px;
-    block-size: 44px;
-    min-block-size: 44px;
-    padding-inline: 0;
-    padding-block: 0;
-    justify-content: center;
-    border-radius: 12px;
-  }
-
-  /* Tombol fungsi sekunder yang hanya menampilkan ikon di ponsel.
-     Ukuran dan sudutnya sama dengan tombol Tambah dan pilihan filter. */
+  .btn-add,
   .btn-action-icon {
-    inline-size: 44px;
-    min-inline-size: 44px;
-    block-size: 44px;
     min-block-size: 44px;
-    padding-inline: 0;
-    padding-block: 0;
-    justify-content: center;
+    padding-inline: 0.875rem;
     border-radius: 12px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   /* Tombol fungsi berlabel tetap terbaca, dengan tinggi dan sudut seragam. */
   .btn-action {
     min-block-size: 44px;
+    padding-inline: 0.875rem;
     border-radius: 12px;
-  }
-
-  .btn-add > svg,
-  .btn-action-icon > svg {
-    inline-size: 18px;
-    block-size: 18px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   /* Tipografi ponsel: teks menengah diperkecil sedikit agar halaman lebih
@@ -388,6 +957,30 @@ dialog::backdrop {
     padding-inline: 0.5rem;
     font-size: 0.75rem; /* 12px */
   }
+
+  /* Judul halaman & kontrol segmen diratakan tengah khusus versi mobile (< 640px). */
+  #main-content h1:not(dialog h1) {
+    text-align: center;
+  }
+
+  .segmented:not(.segmented-nowrap) {
+    justify-content: center;
+  }
+}
+
+/* Notifikasi khusus layar di bawah 320px (320px ke atas tetap didukung). */
+.small-screen-guard {
+  display: none;
+}
+
+@media screen and (max-width: 319.98px) {
+  .app-viewport-content {
+    display: none !important;
+  }
+
+  .small-screen-guard {
+    display: flex !important;
+  }
 }
 
 /* Select filter ringkas untuk toolbar halaman. */
@@ -416,26 +1009,34 @@ dialog::backdrop {
   }
 
   select {
+    display: inline-flex;
     cursor: pointer;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
   }
 
+  select.form-control,
+  select.block,
+  select.w-full {
+    display: flex;
+  }
+
   select::picker-icon {
     content: "";
     flex-shrink: 0;
-    width: 8px;
-    height: 8px;
+    align-self: center;
+    width: 7px;
+    height: 7px;
     margin-inline-start: auto;
     border-right: 1.75px solid var(--text-muted);
     border-bottom: 1.75px solid var(--text-muted);
-    transform: translateY(-1.5px) rotate(45deg);
+    transform: translateY(-2px) rotate(45deg);
     transition: transform 0.15s ease;
   }
 
   select:open::picker-icon {
-    transform: translateY(2px) rotate(225deg);
+    transform: translateY(1.5px) rotate(225deg);
   }
 
   select::picker(select) {
@@ -487,59 +1088,40 @@ dialog::backdrop {
   }
 }
 
-/* Elemen yang hanya muncul saat dicetak (mis. kop & tanda tangan dokumen). */
+/* Elemen yang hanya muncul saat dicetak (mis. kop, identitas & tanda tangan). */
 .print-only {
   display: none;
 }
 
-/* Matriks Program Semester: banyak kolom pekan, jadi dirapatkan saat dicetak
-   (halaman memakai orientasi landscape lewat komponen ProgramModules). */
-@media print {
-  .program-matrix {
-    width: 100% !important;
-    min-inline-size: 0 !important;
-    table-layout: fixed;
-    font-size: 6.5px;
-  }
-
-  .program-matrix th,
-  .program-matrix td {
-    padding: 1px 1.5px;
-  }
-
-  /* Rubrik KKTP: banyak kolom, dirapatkan agar tetap satu halaman landscape. */
-  .perangkat-matrix {
-    width: 100% !important;
-    min-inline-size: 0 !important;
-    table-layout: fixed;
-    font-size: 6.5px;
-  }
-
-  .perangkat-matrix th,
-  .perangkat-matrix td {
-    padding: 1px 2px;
-  }
-
-  .atp-table {
-    font-size: 8px;
-  }
-
-  .table-wrapper {
-    overflow: visible !important;
-  }
+/* Kolom khusus cetak: tidak memengaruhi tampilan layar. */
+.print-colgroup {
+  display: none;
 }
 
 @media print {
   @page {
     size: A4 portrait;
-    margin: 15mm 18mm 18mm 20mm;
+    margin: 16mm 16mm 18mm 22mm;
   }
+
+  /* Standar margin naskah resmi Indonesia untuk dokumen naratif (kiri 2,5 cm untuk jilid). */
+  @page modul-ajar {
+    size: A4 portrait;
+    margin: 20mm 20mm 20mm 25mm;
+  }
+
   .no-print {
     display: none !important;
   }
+
   .print-only {
     display: block !important;
   }
+
+  .print-colgroup {
+    display: table-column-group;
+  }
+
   html,
   body {
     background: #ffffff !important;
@@ -550,16 +1132,43 @@ dialog::backdrop {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
   main {
     padding: 0 !important;
   }
+
   h1,
   h2,
   h3,
   h4 {
+    color: #000000 !important;
     break-after: avoid;
     page-break-after: avoid;
   }
+
+  p {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .print-only dt {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .doc-rich-content {
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 10.5pt !important;
+    line-height: 1.45 !important;
+    color: #000000 !important;
+  }
+
+  .doc-rich-content ul,
+  .doc-rich-content ol {
+    padding-inline-start: 1.4rem !important;
+    margin: 0.2em 0 0.45em !important;
+  }
+
   tr,
   img,
   .print-kop,
@@ -568,29 +1177,620 @@ dialog::backdrop {
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  table {
-    border-collapse: collapse !important;
-  }
+
   thead {
     display: table-header-group;
   }
+
   tfoot {
     display: table-footer-group;
   }
-  .print-only table:not(.program-matrix):not(.perangkat-matrix) th,
-  .print-only table:not(.program-matrix):not(.perangkat-matrix) td,
-  .print-doc-table th,
-  .print-doc-table td {
-    border: 1px solid #000000 !important;
-    padding: 4pt 6pt !important;
-    font-size: 9.5pt !important;
-    line-height: 1.35 !important;
+
+  table {
+    border-collapse: collapse !important;
+  }
+
+  /* Kop dan blok tanda tangan dokumen. */
+  .print-kop {
+    margin-bottom: 12pt;
+  }
+
+  .print-kop h2 {
+    margin-top: 10pt !important;
+    font-size: 12.5pt !important;
+    letter-spacing: 0.03em;
+  }
+
+  .print-kop h2 + p {
+    margin-top: 2pt !important;
+    font-size: 10.5pt !important;
+  }
+
+  .print-signature {
+    margin-top: 26pt !important;
+    font-size: 11pt !important;
+    line-height: 1.4 !important;
+  }
+
+  /* Identitas dokumen standar (2 kolom, tanda titik dua sejajar rapi). */
+  .doc-identity-box {
+    margin: 6pt 0 12pt !important;
+    padding: 6pt 0 !important;
+    border-top: 1pt solid #000000 !important;
+    border-bottom: 1pt solid #000000 !important;
+    color: #000000 !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 10.5pt !important;
+    line-height: 1.4 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .doc-identity-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18pt;
+    row-gap: 2.5pt;
+  }
+
+  .doc-identity-row {
+    display: grid;
+    grid-template-columns: 98pt 10pt minmax(0, 1fr);
+    align-items: start;
     color: #000000 !important;
   }
-  .print-only table thead th,
-  .print-doc-table thead th {
-    background-color: #f3f4f6 !important;
+
+  .doc-identity-label {
+    font-weight: 400 !important;
+    color: #000000 !important;
+  }
+
+  .doc-identity-colon {
+    text-align: center;
+    color: #000000 !important;
+  }
+
+  .doc-identity-value {
+    font-weight: 600 !important;
+    color: #000000 !important;
+    overflow-wrap: break-word;
+  }
+
+  /* Blok identitas lama (fallback jika masih dipakai). */
+  .print-identity {
+    border-top: 1pt solid #000000 !important;
+    border-bottom: 1pt solid #000000 !important;
+    padding-top: 5pt !important;
+    padding-bottom: 5pt !important;
+    color: #000000 !important;
+    font-size: 10pt !important;
+    line-height: 1.4 !important;
+  }
+
+  .print-identity dt,
+  .print-identity dd {
+    color: #000000 !important;
+    font-size: 10pt !important;
+  }
+
+  /* Judul bagian di dalam dokumen. */
+  .print-doc-heading {
+    margin-top: 12pt !important;
+    margin-bottom: 5pt !important;
+    padding-bottom: 2pt;
+    border-bottom: 0.75pt solid #000000;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 11pt !important;
     font-weight: 700 !important;
+    line-height: 1.35 !important;
+    color: #000000 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* Semua tabel dokumen (DataTable .table-wrapper, .print-doc-table, dan tabel
+     di dalam .print-only) memakai format standar: garis hitam, header abu-abu
+     tebal, padding seragam, dan kolom mengikuti lebar yang ditetapkan. */
+  .table-wrapper {
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    container-type: normal !important;
+  }
+
+  .table-wrapper table,
+  .print-doc-table,
+  .print-only table {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-inline-size: 0 !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 9.5pt !important;
+    line-height: 1.4 !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+
+  .table-wrapper table th,
+  .table-wrapper table td,
+  .print-doc-table th,
+  .print-doc-table td,
+  .print-only table th,
+  .print-only table td {
+    border: 0.75pt solid #000000 !important;
+    padding: 3.5pt 5pt !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 9.5pt !important;
+    line-height: 1.4 !important;
+    color: #000000 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    position: static !important;
+    inset: auto !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    vertical-align: top;
+  }
+
+  .table-wrapper table td .doc-rich-content,
+  .print-doc-table td .doc-rich-content,
+  .print-only table td .doc-rich-content {
+    font-size: 9.5pt !important;
+    line-height: 1.4 !important;
+  }
+
+  .table-wrapper table td .doc-rich-content p,
+  .print-doc-table td .doc-rich-content p,
+  .print-only table td .doc-rich-content p {
+    margin: 0 0 3pt !important;
+  }
+
+  .table-wrapper table td .doc-rich-content p:last-child,
+  .print-doc-table td .doc-rich-content p:last-child,
+  .print-only table td .doc-rich-content p:last-child {
+    margin-bottom: 0 !important;
+  }
+
+  .table-wrapper table td .doc-rich-content ul,
+  .table-wrapper table td .doc-rich-content ol,
+  .print-doc-table td .doc-rich-content ul,
+  .print-doc-table td .doc-rich-content ol,
+  .print-only table td .doc-rich-content ul,
+  .print-only table td .doc-rich-content ol {
+    padding-inline-start: 1.25em !important;
+    margin: 1.5pt 0 3pt !important;
+  }
+
+  .table-wrapper table th *,
+  .table-wrapper table td *,
+  .print-doc-table th *,
+  .print-doc-table td *,
+  .print-only table th *,
+  .print-only table td * {
+    white-space: normal !important;
+  }
+
+  .table-wrapper table td *,
+  .print-doc-table td *,
+  .print-only table td * {
+    -webkit-line-clamp: unset !important;
+    overflow: visible !important;
+  }
+
+  .table-wrapper table thead th svg,
+  .print-doc-table thead th svg,
+  .print-only table thead th svg {
+    display: none !important;
+  }
+
+  .table-wrapper table thead th,
+  .print-doc-table thead th,
+  .print-only table thead th {
+    background-color: #e9ecef !important;
+    font-weight: 700 !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+  }
+
+  /* Judul bagian tabel cetak (mis. Rekap Wali Kelas). */
+  .print-doc-heading {
+    text-align: left;
+  }
+
+  .table-wrapper table tfoot td,
+  .print-doc-table tfoot td,
+  .print-only table tfoot td {
+    background-color: #f1f3f4 !important;
+    font-weight: 700 !important;
+  }
+
+  .table-wrapper table td,
+  .table-wrapper table td *,
+  .print-doc-table td,
+  .print-doc-table td *,
+  .print-only table td,
+  .print-only table td * {
+    color: #000000 !important;
+  }
+
+  /* Isian pada tabel cetak (daftar nilai, remedial, pengayaan) tampil sebagai
+     teks biasa, bukan kotak input. */
+  .print-doc-table input,
+  .print-doc-table select,
+  .print-doc-table textarea {
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font: inherit !important;
+    color: #000000 !important;
+  }
+
+  .print-doc-table input::placeholder,
+  .print-doc-table textarea::placeholder {
+    color: transparent !important;
+  }
+
+  .print-doc-table input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  .print-doc-table input::-webkit-outer-spin-button,
+  .print-doc-table input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  /* Matriks dengan banyak kolom dirapatkan agar tetap terbaca dan muat satu
+     halaman landscape. */
+  .table-wrapper table.program-matrix,
+  table.program-matrix {
+    font-size: 7.5pt !important;
+  }
+
+  .table-wrapper table.program-matrix th,
+  .table-wrapper table.program-matrix td,
+  table.program-matrix th,
+  table.program-matrix td {
+    padding: 1.2pt 1.5pt !important;
+    font-size: 7.5pt !important;
+    line-height: 1.2 !important;
+  }
+
+  /* Blok warna pekan tidak efektif (Kalender Pendidikan) tetap tampak jelas saat cetak Prosem. */
+  .table-wrapper table.program-matrix th.prosem-week-libur,
+  .table-wrapper table.program-matrix td.prosem-week-libur,
+  .prosem-swatch.prosem-week-libur {
+    background-color: #f8d7da !important;
+  }
+
+  .table-wrapper table.program-matrix th.prosem-week-ujian,
+  .table-wrapper table.program-matrix td.prosem-week-ujian,
+  .prosem-swatch.prosem-week-ujian {
+    background-color: #fff3cd !important;
+  }
+
+  .table-wrapper table.program-matrix th.prosem-week-kegiatan,
+  .table-wrapper table.program-matrix td.prosem-week-kegiatan,
+  .prosem-swatch.prosem-week-kegiatan {
+    background-color: #dbeafe !important;
+  }
+
+  .table-wrapper table.program-matrix th.prosem-week-none,
+  .table-wrapper table.program-matrix td.prosem-week-none,
+  .prosem-swatch.prosem-week-none {
+    background-color: #e5e7eb !important;
+  }
+
+  .table-wrapper table.perangkat-matrix,
+  table.perangkat-matrix {
+    font-size: 8pt !important;
+  }
+
+  .table-wrapper table.perangkat-matrix th,
+  .table-wrapper table.perangkat-matrix td,
+  table.perangkat-matrix th,
+  table.perangkat-matrix td {
+    padding: 2pt 3pt !important;
+    font-size: 8pt !important;
+    line-height: 1.25 !important;
+  }
+
+  .table-wrapper table.atp-table,
+  table.atp-table {
+    font-size: 8pt !important;
+  }
+
+  .table-wrapper table.atp-table th,
+  .table-wrapper table.atp-table td,
+  table.atp-table th,
+  table.atp-table td {
+    padding: 2pt 3pt !important;
+    font-size: 8pt !important;
+  }
+
+  /* =========================================================================
+     Format Cetak Resmi Modul Ajar (PUEBI / Tata Naskah Dinas & Kurikulum Merdeka)
+     ========================================================================= */
+  .modul-print-doc {
+    page: modul-ajar;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 11.5pt !important;
+    line-height: 1.5 !important;
+    color: #000000 !important;
+  }
+
+  .modul-print-doc .print-kop {
+    margin-bottom: 14pt !important;
+  }
+
+  .modul-print-doc .print-kop h2 {
+    margin-top: 10pt !important;
+    font-size: 13pt !important;
+    letter-spacing: 0.04em;
+  }
+
+  .modul-print-doc .print-kop h2 + p {
+    margin-top: 2pt !important;
+    font-size: 10.5pt !important;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .modul-print-section {
+    margin-top: 14pt;
+  }
+
+  .modul-print-section:first-child {
+    margin-top: 6pt;
+  }
+
+  .modul-print-section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 6pt;
+    margin: 0 0 8pt !important;
+    padding-bottom: 3pt;
+    border-bottom: 1.25pt solid #000000;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 12pt !important;
+    font-weight: 700 !important;
+    line-height: 1.3 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: #000000 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .modul-print-numeral {
+    display: inline-block;
+    min-width: 20pt;
+  }
+
+  .modul-print-entry {
+    margin-bottom: 9pt;
+    break-inside: auto;
+  }
+
+  .modul-print-entry:last-child {
+    margin-bottom: 0;
+  }
+
+  .modul-print-identity {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .modul-print-sub-title {
+    display: flex;
+    align-items: baseline;
+    gap: 5pt;
+    margin: 0 0 3.5pt !important;
+    padding-left: 8pt;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 11.5pt !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+    color: #000000 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .modul-print-letter {
+    display: inline-block;
+    min-width: 16pt;
+    flex-shrink: 0;
+  }
+
+  .modul-print-entry-body {
+    padding-left: 29pt;
+  }
+
+  /* Tabel Identitas Modul: bersih tanpa garis kotak kaku, titik dua (:) sejajar rapi. */
+  .modul-print-doc table.modul-identity-table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    border: 0 !important;
+    margin: 1pt 0 2pt !important;
+    font-size: 11.5pt !important;
+    line-height: 1.45 !important;
+  }
+
+  .modul-print-doc table.modul-identity-table td {
+    border: 0 !important;
+    padding: 1.5pt 2pt !important;
+    vertical-align: top !important;
+    font-size: 11.5pt !important;
+    line-height: 1.45 !important;
+    background: transparent !important;
+    color: #000000 !important;
+    text-align: left !important;
+  }
+
+  .modul-print-doc table.modul-identity-table td.modul-id-label {
+    width: 31% !important;
+    font-weight: 400 !important;
+  }
+
+  .modul-print-doc table.modul-identity-table td.modul-id-colon {
+    width: 12pt !important;
+    text-align: center !important;
+  }
+
+  .modul-print-doc table.modul-identity-table td.modul-id-value {
+    width: auto !important;
+    font-weight: 400 !important;
+  }
+
+  /* Sub-tahap berjenjang (1. Pendahuluan, 2. Inti, 3. Penutup / 1. Pengayaan, 2. Remedial). */
+  .modul-print-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 7pt;
+  }
+
+  .modul-print-step {
+    break-inside: auto;
+  }
+
+  .modul-print-step-title {
+    display: flex;
+    align-items: baseline;
+    gap: 4pt;
+    margin: 0 0 2.5pt !important;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 11.5pt !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+    color: #000000 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .modul-print-step-num {
+    display: inline-block;
+    min-width: 14pt;
+    flex-shrink: 0;
+  }
+
+  .modul-print-step-body {
+    padding-left: 18pt;
+  }
+
+  /* Isi paragraf & daftar Modul Ajar: spasi 1,5 & rata kanan-kiri (justify) standar naskah resmi. */
+  .modul-print-doc .doc-rich-content {
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    font-size: 11.5pt !important;
+    line-height: 1.5 !important;
+    color: #000000 !important;
+    text-align: justify;
+  }
+
+  .modul-print-doc .doc-rich-content p {
+    margin: 0 0 5pt !important;
+    orphans: 3;
+    widows: 3;
+  }
+
+  .modul-print-doc .doc-rich-content p:last-child {
+    margin-bottom: 0 !important;
+  }
+
+  .modul-print-doc .doc-rich-content ul,
+  .modul-print-doc .doc-rich-content ol {
+    padding-inline-start: 1.5em !important;
+    margin: 2pt 0 5pt !important;
+  }
+
+  .modul-print-doc .doc-rich-content li {
+    margin-block: 1.5pt !important;
+    text-align: justify;
+  }
+
+  .modul-print-doc .doc-rich-content .doc-align-left {
+    text-align: left !important;
+  }
+
+  .modul-print-doc .doc-rich-content .doc-align-center {
+    text-align: center !important;
+  }
+
+  .modul-print-doc .doc-rich-content .doc-align-right {
+    text-align: right !important;
+  }
+
+  .modul-print-doc .doc-rich-content .doc-align-justify {
+    text-align: justify !important;
+  }
+
+  /* Kaidah penulisan Daftar Pustaka / Referensi: indentasi gantung (hanging indent). */
+  .modul-print-doc .modul-print-pustaka .doc-rich-content p {
+    padding-left: 2.2em;
+    text-indent: -2.2em;
+    margin-bottom: 4pt !important;
+  }
+
+  .modul-print-doc .modul-print-plain {
+    margin: 0 !important;
+    font-size: 11pt !important;
+    line-height: 1.45 !important;
+    text-align: left !important;
+    overflow-wrap: anywhere;
+  }
+
+  /* Kotak isian identitas peserta didik di bagian atas LKPD siap cetak. */
+  .lkpd-student-box {
+    margin: 0 0 12pt;
+    padding: 7pt 10pt;
+    border: 0.75pt solid #000000;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .lkpd-student-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 5pt;
+  }
+
+  .lkpd-student-row {
+    display: grid;
+    grid-template-columns: 165pt 10pt minmax(0, 1fr);
+    align-items: baseline;
+    font-size: 11pt !important;
+    line-height: 1.4 !important;
+    color: #000000 !important;
+  }
+
+  .lkpd-fill-line {
+    display: inline-block;
+    border-bottom: 0.75pt dotted #000000;
+    min-height: 12pt;
+  }
+
+  .modul-print-doc .print-signature {
+    margin-top: 26pt !important;
+    font-size: 11.5pt !important;
+    line-height: 1.4 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
 
@@ -660,6 +1860,43 @@ dialog.app-drawer-left[open] {
   }
 }
 
+/*
+ * Bottom sheet menu mobile phone: muncul dari bawah untuk grid 4 kolom.
+ * Dipakai <dialog id="app-navigation-drawer"> saat layar < 640px di router.tsx.
+ */
+dialog.app-drawer-bottom {
+  margin: auto 0 0 0;
+  opacity: 0;
+  transform: translateY(24px);
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.app-drawer-bottom[open] {
+  opacity: 1;
+  transform: translateY(0);
+  will-change: opacity, transform;
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* Jaga satu kata label menu grid mobile agar tidak terpotong di tengah huruf */
+.mobile-grid-tile {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+@media (max-width: 359.98px) {
+  .mobile-grid-label {
+    letter-spacing: -0.01em;
+  }
+}
+
 /* Popover menu akun: pakai CSS Anchor Positioning saat didukung, dengan
    fallback posisi tetap di sudut kanan atas header untuk browser lain. */
 @supports (position-area: block-end) {
@@ -680,6 +1917,52 @@ dialog.app-drawer-left[open] {
   }
 }
 
+/* Popover dropdown aksi baris tabel: menempel ke tombol pemicu dengan CSS
+   Anchor Positioning saat didukung, dengan fallback posisi tetap via JS. */
+@supports (position-area: block-end) {
+  .table-row-actions-menu[popover] {
+    inset: auto;
+    margin: 0;
+    margin-block-start: 0.25rem;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .table-row-actions-menu[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .table-row-actions-menu[popover] {
+    opacity: 0;
+    transition: opacity, translate, display, overlay;
+    transition-duration: 0.12s;
+    transition-behavior: allow-discrete;
+  }
+
+  @supports selector(:popover-open) {
+    .table-row-actions-menu[popover] {
+      translate: 0 -0.25rem;
+    }
+  }
+
+  .table-row-actions-menu[popover]:popover-open {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 0.1s;
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.25rem;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   dialog,
   dialog::backdrop {
@@ -687,7 +1970,9 @@ dialog.app-drawer-left[open] {
   }
 
   dialog.app-drawer-left,
-  dialog.app-drawer-left[open] {
+  dialog.app-drawer-left[open],
+  dialog.app-drawer-bottom,
+  dialog.app-drawer-bottom[open] {
     opacity: 1;
     transform: none;
 

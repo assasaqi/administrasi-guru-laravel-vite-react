@@ -43,6 +43,7 @@ import type {
   ProgramItem,
   ProgramItemCreateInput,
   ProgramItemInput,
+  ProgramKalenderMeta,
   RpeInput,
   RpeItem,
   RpePlanResult,
@@ -144,8 +145,15 @@ export const api = {
 
   getGuruProfil: () => request<{ ok: boolean; profil: GuruProfil }>('/api/profil-guru'),
 
-  listJurnal: (scope: 'mine' | 'all' = 'mine') =>
-    request<{ ok: boolean; items: JurnalItem[] }>(`/api/jurnal?scope=${scope}`),
+  listJurnal: (
+    scope: 'mine' | 'all' = 'mine',
+    periode?: { tahunPelajaran?: string; semester?: string },
+  ) => {
+    const qs = new URLSearchParams({ scope });
+    if (periode?.tahunPelajaran) qs.set('tahunPelajaran', periode.tahunPelajaran);
+    if (periode?.semester) qs.set('semester', periode.semester);
+    return request<{ ok: boolean; items: JurnalItem[] }>(`/api/jurnal?${qs.toString()}`);
+  },
   createJurnal: (payload: JurnalInput) =>
     request<{ ok: boolean; id: number; message: string }>('/api/jurnal', {
       method: 'POST',
@@ -161,7 +169,13 @@ export const api = {
       method: 'DELETE',
     }),
 
-  listJadwal: () => request<{ ok: boolean; items: JadwalItem[] }>('/api/jadwal'),
+  listJadwal: (periode?: { tahunPelajaran?: string; semester?: string }) => {
+    const qs = new URLSearchParams();
+    if (periode?.tahunPelajaran) qs.set('tahunPelajaran', periode.tahunPelajaran);
+    if (periode?.semester) qs.set('semester', periode.semester);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: JadwalItem[] }>(`/api/jadwal${suffix}`);
+  },
 
   listJamBelajar: () => request<{ ok: boolean; items: JamBelajarItem[] }>('/api/jam-belajar'),
   updateJamBelajar: (items: JamBelajarItem[]) =>
@@ -170,10 +184,13 @@ export const api = {
       body: JSON.stringify({ items }),
     }),
 
-  listSiswaByKelas: (kelas?: string) =>
-    request<{ ok: boolean; items: SiswaItem[] }>(
-      kelas ? `/api/siswa?kelas=${encodeURIComponent(kelas)}` : '/api/siswa',
-    ),
+  listSiswaByKelas: (kelas?: string, tahunPelajaran?: string) => {
+    const qs = new URLSearchParams();
+    if (kelas) qs.set('kelas', kelas);
+    if (tahunPelajaran) qs.set('tahunPelajaran', tahunPelajaran);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: SiswaItem[] }>(`/api/siswa${suffix}`);
+  },
   createSiswaGuru: (payload: SiswaInput) =>
     request<{ ok: boolean; message: string }>('/api/siswa', {
       method: 'POST',
@@ -189,7 +206,13 @@ export const api = {
       method: 'DELETE',
     }),
 
-  listPresensi: () => request<{ ok: boolean; items: PresensiSummaryItem[] }>('/api/presensi'),
+  listPresensi: (periode?: { tahunPelajaran?: string; semester?: string }) => {
+    const qs = new URLSearchParams();
+    if (periode?.tahunPelajaran) qs.set('tahunPelajaran', periode.tahunPelajaran);
+    if (periode?.semester) qs.set('semester', periode.semester);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: PresensiSummaryItem[] }>(`/api/presensi${suffix}`);
+  },
   getPresensiDetail: (id: number) =>
     request<{
       ok: boolean;
@@ -214,7 +237,13 @@ export const api = {
       method: 'DELETE',
     }),
 
-  listBahanAjar: () => request<{ ok: boolean; items: BahanAjarItem[] }>('/api/bahan-ajar'),
+  listBahanAjar: (periode?: { tahunPelajaran?: string; semester?: string }) => {
+    const qs = new URLSearchParams();
+    if (periode?.tahunPelajaran) qs.set('tahunPelajaran', periode.tahunPelajaran);
+    if (periode?.semester) qs.set('semester', periode.semester);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: BahanAjarItem[] }>(`/api/bahan-ajar${suffix}`);
+  },
   createBahanAjar: (payload: BahanAjarInput) =>
     request<{ ok: boolean; message: string }>('/api/bahan-ajar', {
       method: 'POST',
@@ -230,7 +259,13 @@ export const api = {
       method: 'DELETE',
     }),
 
-  listLkpd: () => request<{ ok: boolean; items: LkpdItem[] }>('/api/lkpd'),
+  listLkpd: (periode?: { tahunPelajaran?: string; semester?: string }) => {
+    const qs = new URLSearchParams();
+    if (periode?.tahunPelajaran) qs.set('tahunPelajaran', periode.tahunPelajaran);
+    if (periode?.semester) qs.set('semester', periode.semester);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: LkpdItem[] }>(`/api/lkpd${suffix}`);
+  },
   createLkpd: (payload: LkpdInput) =>
     request<{ ok: boolean; message: string }>('/api/lkpd', {
       method: 'POST',
@@ -246,7 +281,13 @@ export const api = {
       method: 'DELETE',
     }),
 
-  listPerencanaan: () => request<{ ok: boolean; items: DokumenModuleItem[] }>('/api/perencanaan'),
+  listPerencanaan: (periode?: { tahunPelajaran?: string; semester?: string }) => {
+    const qs = new URLSearchParams();
+    if (periode?.tahunPelajaran) qs.set('tahunPelajaran', periode.tahunPelajaran);
+    if (periode?.semester) qs.set('semester', periode.semester);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: DokumenModuleItem[] }>(`/api/perencanaan${suffix}`);
+  },
   createPerencanaan: (payload: DokumenModuleInput) =>
     request<{ ok: boolean; message: string }>('/api/perencanaan', {
       method: 'POST',
@@ -262,7 +303,13 @@ export const api = {
       method: 'DELETE',
     }),
 
-  listPenilaian: () => request<{ ok: boolean; items: DokumenModuleItem[] }>('/api/penilaian'),
+  listPenilaian: (periode?: { tahunPelajaran?: string; semester?: string }) => {
+    const qs = new URLSearchParams();
+    if (periode?.tahunPelajaran) qs.set('tahunPelajaran', periode.tahunPelajaran);
+    if (periode?.semester) qs.set('semester', periode.semester);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: DokumenModuleItem[] }>(`/api/penilaian${suffix}`);
+  },
   createPenilaian: (payload: DokumenModuleInput) =>
     request<{ ok: boolean; message: string }>('/api/penilaian', {
       method: 'POST',
@@ -353,7 +400,12 @@ export const api = {
     });
     if (params.semester) query.set('semester', params.semester);
 
-    return request<{ ok: boolean; program: ProgramData; items: ProgramItem[] }>(
+    return request<{
+      ok: boolean;
+      program: ProgramData;
+      items: ProgramItem[];
+      kalender?: ProgramKalenderMeta;
+    }>(
       `/api/program?${query.toString()}`,
     );
   },

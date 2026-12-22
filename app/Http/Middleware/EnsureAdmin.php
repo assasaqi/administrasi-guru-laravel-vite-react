@@ -19,6 +19,13 @@ class EnsureAdmin
             ], 401);
         }
 
+        if (! $user->isActive()) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Akun Anda sedang nonaktif. Hubungi admin madrasah.',
+            ], 403);
+        }
+
         if (! $user->isAdmin()) {
             return response()->json([
                 'ok' => false,

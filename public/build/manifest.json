@@ -1,20 +1,30 @@
 {
-  "_EyeSlash.es-Cpd-LtL7.js": {
-    "file": "assets/EyeSlash.es-Cpd-LtL7.js",
+  "_EyeSlash.es-CVLBOk79.js": {
+    "file": "assets/EyeSlash.es-CVLBOk79.js",
     "name": "EyeSlash.es",
     "imports": [
       "resources/js/main.tsx"
     ]
   },
-  "_csv-Im_NOV_0.js": {
-    "file": "assets/csv-Im_NOV_0.js",
+  "_csv-BB8cXFcP.js": {
+    "file": "assets/csv-BB8cXFcP.js",
     "name": "csv",
     "imports": [
-      "resources/js/main.tsx"
+      "resources/js/main.tsx",
+      "_EyeSlash.es-CVLBOk79.js"
+    ],
+    "dynamicImports": [
+      "node_modules/dompurify/dist/purify.es.mjs"
     ]
   },
+  "node_modules/dompurify/dist/purify.es.mjs": {
+    "file": "assets/purify.es-BC5_sZzG.js",
+    "name": "purify.es",
+    "src": "node_modules/dompurify/dist/purify.es.mjs",
+    "isDynamicEntry": true
+  },
   "resources/js/main.tsx": {
-    "file": "assets/main-DqE7srAF.js",
+    "file": "assets/main-BGMmBw8d.js",
     "name": "main",
     "src": "resources/js/main.tsx",
     "isEntry": true,
@@ -24,39 +34,39 @@
       "resources/js/routes/AdminWorkspace.tsx"
     ],
     "css": [
-      "assets/main-C3gvjyaa.css"
+      "assets/main-BPtf-MfI.css"
     ]
   },
   "resources/js/routes/AdminWorkspace.tsx": {
-    "file": "assets/AdminWorkspace-B4p6h4zv.js",
+    "file": "assets/AdminWorkspace-DFznKscP.js",
     "name": "AdminWorkspace",
     "src": "resources/js/routes/AdminWorkspace.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/main.tsx",
-      "_csv-Im_NOV_0.js",
-      "_EyeSlash.es-Cpd-LtL7.js"
+      "_csv-BB8cXFcP.js",
+      "_EyeSlash.es-CVLBOk79.js"
     ]
   },
   "resources/js/routes/GuruWorkspace.tsx": {
-    "file": "assets/GuruWorkspace-DQigddE0.js",
+    "file": "assets/GuruWorkspace-BAqRODC6.js",
     "name": "GuruWorkspace",
     "src": "resources/js/routes/GuruWorkspace.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/main.tsx",
-      "_csv-Im_NOV_0.js",
-      "_EyeSlash.es-Cpd-LtL7.js"
+      "_csv-BB8cXFcP.js",
+      "_EyeSlash.es-CVLBOk79.js"
     ]
   },
   "resources/js/routes/LoginPage.tsx": {
-    "file": "assets/LoginPage-CZPNUyYv.js",
+    "file": "assets/LoginPage-Bavd-o-g.js",
     "name": "LoginPage",
     "src": "resources/js/routes/LoginPage.tsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/main.tsx",
-      "_EyeSlash.es-Cpd-LtL7.js"
+      "_EyeSlash.es-CVLBOk79.js"
     ]
   }
 }

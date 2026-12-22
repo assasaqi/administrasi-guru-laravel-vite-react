@@ -6,7 +6,7 @@ return [
      * Dibuat kompatibel dengan aplikasi Node.js sebelumnya: default memakai
      * DB_PASSWORD, sehingga data lama tetap dapat didekripsi.
      */
-    'secret' => env('MADRASAH_SECRET', env('DB_PASSWORD', 'madrasah-default-key')),
+    'secret' => env('MADRASAH_SECRET', env('DB_PASSWORD', '')),
 
     /*
      * Akun operator yang dibuat seeder saat database masih kosong.

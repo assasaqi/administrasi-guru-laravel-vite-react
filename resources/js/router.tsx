@@ -21,6 +21,7 @@ import {
   SignOut,
   Student,
   TrendUp,
+  UserCircle,
   UsersThree,
   X,
 } from '@phosphor-icons/react';
@@ -111,6 +112,7 @@ function parseAdminTab(raw: unknown): AdminTab {
 type NavItem = {
   page: GuruPageId;
   label: string;
+  shortLabel?: string;
   icon: typeof House;
   iconTone: string;
 };
@@ -119,65 +121,66 @@ const HOME_ITEM: NavItem = {
   page: 'home',
   label: 'Dashboard',
   icon: House,
-  iconTone: 'bg-fern-100 text-fern-600',
-};
-
-const PROFIL_GURU_ITEM: NavItem = {
-  page: 'profil',
-  label: 'Profil Guru',
-  icon: ChalkboardTeacher,
-  iconTone: 'bg-fern-100 text-fern-700',
+  iconTone: 'bg-sky-100 text-sky-700',
 };
 
 const WALI_KELAS_ITEM: NavItem = {
   page: 'wali_kelas',
   label: 'Wali Kelas',
+  shortLabel: 'Wali Kelas',
   icon: GraduationCap,
-  iconTone: 'bg-fern-200 text-fern-700',
+  iconTone: 'bg-violet-100 text-violet-700',
 };
 
 const PERENCANAAN_ITEMS: NavItem[] = [
   {
     page: 'kalender',
     label: 'Kalender Pendidikan Madrasah',
+    shortLabel: 'Kalender',
     icon: Calendar,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-rose-100 text-rose-700',
   },
   {
     page: 'rpe',
     label: 'Rincian Pekan Efektif',
+    shortLabel: 'RPE',
     icon: CalendarCheck,
-    iconTone: 'bg-fern-100 text-fern-600',
+    iconTone: 'bg-amber-100 text-amber-700',
   },
   {
     page: 'prota',
     label: 'Program Tahunan',
+    shortLabel: 'Prota',
     icon: FileText,
-    iconTone: 'bg-fern-200 text-fern-800',
+    iconTone: 'bg-indigo-100 text-indigo-700',
   },
   {
     page: 'prosem',
     label: 'Program Semester',
+    shortLabel: 'Prosem',
     icon: FileText,
-    iconTone: 'bg-fern-100 text-fern-700',
+    iconTone: 'bg-teal-100 text-teal-700',
   },
   {
     page: 'atp',
     label: 'CP & Alur Tujuan (ATP)',
+    shortLabel: 'CP & ATP',
     icon: Path,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-fuchsia-100 text-fuchsia-700',
   },
   {
     page: 'modul',
     label: 'Modul Ajar / RPP',
+    shortLabel: 'Modul Ajar',
     icon: BookOpen,
-    iconTone: 'bg-fern-100 text-fern-700',
+    iconTone: 'bg-orange-100 text-orange-700',
   },
   {
     page: 'kktp',
     label: 'Kriteria Ketercapaian (KKTP)',
+    shortLabel: 'KKTP',
     icon: CheckSquare,
-    iconTone: 'bg-fern-100 text-fern-600',
+    iconTone: 'bg-emerald-100 text-emerald-700',
   },
 ];
 
@@ -185,32 +188,37 @@ const PELAKSANAAN_ITEMS: NavItem[] = [
   {
     page: 'jadwal',
     label: 'Jadwal Mengajar Guru',
+    shortLabel: 'Jadwal',
     icon: CalendarCheck,
-    iconTone: 'bg-fern-200 text-fern-800',
+    iconTone: 'bg-sky-100 text-sky-700',
   },
   {
     page: 'jurnal',
     label: 'Jurnal Mengajar Harian',
+    shortLabel: 'Jurnal',
     icon: NotePencil,
-    iconTone: 'bg-fern-100 text-fern-600',
+    iconTone: 'bg-amber-100 text-amber-700',
   },
   {
     page: 'presensi',
     label: 'Daftar Hadir Siswa',
+    shortLabel: 'Presensi',
     icon: UsersThree,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-emerald-100 text-emerald-700',
   },
   {
     page: 'bahan',
     label: 'Bahan Ajar / Materi',
+    shortLabel: 'Bahan Ajar',
     icon: BookOpen,
-    iconTone: 'bg-fern-100 text-fern-700',
+    iconTone: 'bg-violet-100 text-violet-700',
   },
   {
     page: 'lkpd',
     label: 'LKPD Peserta Didik',
+    shortLabel: 'LKPD',
     icon: ClipboardText,
-    iconTone: 'bg-fern-200 text-fern-800',
+    iconTone: 'bg-fuchsia-100 text-fuchsia-700',
   },
 ];
 
@@ -218,32 +226,37 @@ const PENILAIAN_ITEMS: NavItem[] = [
   {
     page: 'kisi_soal',
     label: 'Kisi-Kisi & Bank Soal',
+    shortLabel: 'Kisi & Soal',
     icon: ClipboardText,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-indigo-100 text-indigo-700',
   },
   {
     page: 'daftar_nilai',
     label: 'Daftar Nilai (Buku Nilai)',
+    shortLabel: 'Daftar Nilai',
     icon: FileText,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-teal-100 text-teal-700',
   },
   {
     page: 'analisis_penilaian',
     label: 'Analisis Hasil Penilaian',
+    shortLabel: 'Analisis',
     icon: TrendUp,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-orange-100 text-orange-700',
   },
   {
     page: 'remedial_pengayaan',
     label: 'Program Remedial & Pengayaan',
+    shortLabel: 'Remedial',
     icon: CheckSquare,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-lime-100 text-lime-700',
   },
   {
     page: 'bimbingan_rdm',
     label: 'Catatan Bimbingan & RDM',
+    shortLabel: 'Bimbingan',
     icon: GraduationCap,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-rose-100 text-rose-700',
   },
 ];
 
@@ -254,6 +267,7 @@ const PENILAIAN_PAGES = new Set<GuruPageId>(PENILAIAN_ITEMS.map((item) => item.p
 type AdminNavItem = {
   tab: AdminTab;
   label: string;
+  shortLabel?: string;
   icon: typeof House;
   iconTone: string;
 };
@@ -262,35 +276,31 @@ const ADMIN_HOME_ITEM: AdminNavItem = {
   tab: 'ringkasan',
   label: 'Dashboard',
   icon: House,
-  iconTone: 'bg-fern-100 text-fern-600',
-};
-
-const ADMIN_PROFIL_ITEM: AdminNavItem = {
-  tab: 'profil_madrasah',
-  label: 'Profil Madrasah',
-  icon: Buildings,
-  iconTone: 'bg-fern-100 text-fern-700',
+  iconTone: 'bg-sky-100 text-sky-700',
 };
 
 const ADMIN_AKUN_ITEM: AdminNavItem = {
   tab: 'akun',
   label: 'Admin Aplikasi',
+  shortLabel: 'Admin',
   icon: UsersThree,
-  iconTone: 'bg-fern-200 text-fern-800',
+  iconTone: 'bg-violet-100 text-violet-700',
 };
 
 const ADMIN_GURU_ITEMS: AdminNavItem[] = [
   {
     tab: 'guru',
     label: 'Data Guru',
+    shortLabel: 'Data Guru',
     icon: ChalkboardTeacher,
-    iconTone: 'bg-fern-100 text-fern-700',
+    iconTone: 'bg-indigo-100 text-indigo-700',
   },
   {
     tab: 'jadwal',
     label: 'Mengajar',
+    shortLabel: 'Mengajar',
     icon: CalendarCheck,
-    iconTone: 'bg-fern-200 text-fern-800',
+    iconTone: 'bg-sky-100 text-sky-700',
   },
 ];
 
@@ -298,26 +308,30 @@ const ADMIN_MURID_ITEMS: AdminNavItem[] = [
   {
     tab: 'murid',
     label: 'Data Murid',
+    shortLabel: 'Data Murid',
     icon: Student,
-    iconTone: 'bg-fern-100 text-fern-600',
+    iconTone: 'bg-amber-100 text-amber-700',
   },
   {
     tab: 'murid_pindah_kelas',
     label: 'Riwayat Murid',
+    shortLabel: 'Riwayat',
     icon: ArrowsLeftRight,
-    iconTone: 'bg-fern-100 text-fern-600',
+    iconTone: 'bg-orange-100 text-orange-700',
   },
   {
     tab: 'murid_naik_kelas',
     label: 'Naik Kelas',
+    shortLabel: 'Naik Kelas',
     icon: TrendUp,
-    iconTone: 'bg-fern-100 text-fern-600',
+    iconTone: 'bg-emerald-100 text-emerald-700',
   },
   {
     tab: 'murid_alumni',
     label: 'Data Alumni',
+    shortLabel: 'Alumni',
     icon: GraduationCap,
-    iconTone: 'bg-fern-100 text-fern-600',
+    iconTone: 'bg-indigo-100 text-indigo-700',
   },
 ];
 
@@ -325,26 +339,30 @@ const ADMIN_LEMBAGA_ITEMS: AdminNavItem[] = [
   {
     tab: 'lembaga_pengaturan',
     label: 'Pengaturan',
+    shortLabel: 'Pengaturan',
     icon: Gear,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-rose-100 text-rose-700',
   },
   {
     tab: 'lembaga_mapel',
     label: 'Mata Pelajaran',
+    shortLabel: 'Mapel',
     icon: BookOpen,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-teal-100 text-teal-700',
   },
   {
     tab: 'lembaga_kelas',
     label: 'Kelas',
+    shortLabel: 'Kelas',
     icon: Buildings,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-violet-100 text-violet-700',
   },
   {
     tab: 'kalender',
     label: 'Kalender Pendidikan',
+    shortLabel: 'Kalender',
     icon: Calendar,
-    iconTone: 'bg-fern-200 text-fern-700',
+    iconTone: 'bg-rose-100 text-rose-700',
   },
 ];
 
@@ -621,7 +639,6 @@ function SidebarContent({
         <>
           <div className="space-y-0.5">
             {adminNavItem(ADMIN_HOME_ITEM)}
-            {adminNavItem(ADMIN_PROFIL_ITEM)}
           </div>
 
           <div className={`${sectionDivider} mt-2 pt-2 border-t border-[var(--border-subtle)] space-y-0.5`}>
@@ -634,7 +651,7 @@ function SidebarContent({
             <SidebarGroup
               label="Lembaga"
               icon={Buildings}
-              iconTone="bg-fern-200 text-fern-700"
+              iconTone="bg-rose-100 text-rose-700"
               expanded={expanded}
               open={adminLembagaOpen}
               active={
@@ -653,7 +670,7 @@ function SidebarContent({
             <SidebarGroup
               label="Guru"
               icon={ChalkboardTeacher}
-              iconTone="bg-fern-100 text-fern-700"
+              iconTone="bg-indigo-100 text-indigo-700"
               expanded={expanded}
               open={adminGuruOpen}
               active={
@@ -669,7 +686,7 @@ function SidebarContent({
             <SidebarGroup
               label="Murid"
               icon={Student}
-              iconTone="bg-fern-100 text-fern-600"
+              iconTone="bg-amber-100 text-amber-700"
               expanded={expanded}
               open={adminMuridOpen}
               active={
@@ -698,7 +715,6 @@ function SidebarContent({
         <>
           <div className="space-y-0.5">
             {navItem(HOME_ITEM)}
-            {navItem(PROFIL_GURU_ITEM)}
             {(user.kelasBinaan?.length ?? 0) > 0 ? navItem(WALI_KELAS_ITEM) : null}
           </div>
 
@@ -712,7 +728,7 @@ function SidebarContent({
             <SidebarGroup
               label="Perencanaan"
               icon={BookOpen}
-              iconTone="bg-fern-200 text-fern-800"
+              iconTone="bg-violet-100 text-violet-700"
               expanded={expanded}
               open={perencanaanOpen}
               active={currentPath === '/' && PERENCANAAN_PAGES.has(currentPage)}
@@ -725,7 +741,7 @@ function SidebarContent({
             <SidebarGroup
               label="Pelaksanaan"
               icon={ChalkboardTeacher}
-              iconTone="bg-fern-100 text-fern-600"
+              iconTone="bg-orange-100 text-orange-700"
               expanded={expanded}
               open={pelaksanaanOpen}
               active={currentPath === '/' && PELAKSANAAN_PAGES.has(currentPage)}
@@ -738,7 +754,7 @@ function SidebarContent({
             <SidebarGroup
               label="Penilaian"
               icon={ClipboardText}
-              iconTone="bg-fern-200 text-fern-700"
+              iconTone="bg-emerald-100 text-emerald-700"
               expanded={expanded}
               open={penilaianOpen}
               active={currentPath === '/' && PENILAIAN_PAGES.has(currentPage)}
@@ -764,9 +780,9 @@ function SidebarContent({
             }`}
           >
             {expanded ? (
-              <CaretLeft size={15} aria-hidden="true" />
+              <CaretLeft size={15} className="text-[var(--primary)]" aria-hidden="true" />
             ) : (
-              <CaretRight size={15} aria-hidden="true" />
+              <CaretRight size={15} className="text-[var(--primary)]" aria-hidden="true" />
             )}
             {expanded ? <span>Sembunyikan Menu</span> : null}
           </button>
@@ -783,10 +799,143 @@ function getInitials(nama: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+const mobileTileClasses = (active: boolean) =>
+  `mobile-grid-tile flex min-h-[72px] flex-col items-center justify-start gap-1.5 rounded-xl border px-0.5 py-2 text-center transition-colors min-[360px]:px-1 ${
+    active
+      ? 'border-[var(--primary)]/35 bg-[var(--nav-active-bg)] font-semibold text-[var(--nav-active-text)]'
+      : 'border-transparent bg-[var(--surface-muted)]/75 font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]'
+  }`;
+
+/**
+ * Menu grid 4 kolom tanpa dropdown khusus mobile phone (< 640px) di dalam
+ * bottom sheet navigasi.
+ */
+function MobileGridMenu({
+  user,
+  currentPath,
+  currentPage,
+  currentAdminTab,
+}: {
+  user: UserSession;
+  currentPath: string;
+  currentPage: GuruPageId;
+  currentAdminTab: AdminTab;
+}) {
+  const renderAdminTile = (item: AdminNavItem) => {
+    const Icon = item.icon;
+    const active = currentPath === '/admin' && currentAdminTab === item.tab;
+    return (
+      <Link
+        key={item.tab}
+        to="/admin"
+        search={{ tab: item.tab }}
+        title={item.label}
+        aria-label={item.label}
+        aria-current={active ? 'page' : undefined}
+        className={mobileTileClasses(active)}
+      >
+        <span
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-black/5 ${item.iconTone}`}
+          aria-hidden="true"
+        >
+          <Icon size={19} weight="duotone" />
+        </span>
+        <span className="mobile-grid-label line-clamp-2 text-[9.5px] leading-tight min-[360px]:text-[10.5px]">
+          {item.shortLabel ?? item.label}
+        </span>
+      </Link>
+    );
+  };
+
+  const renderGuruTile = (item: NavItem) => {
+    const Icon = item.icon;
+    const active = currentPath === '/' && currentPage === item.page;
+    return (
+      <Link
+        key={item.page}
+        to="/"
+        search={{ page: item.page }}
+        title={item.label}
+        aria-label={item.label}
+        aria-current={active ? 'page' : undefined}
+        className={mobileTileClasses(active)}
+      >
+        <span
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-black/5 ${item.iconTone}`}
+          aria-hidden="true"
+        >
+          <Icon size={19} weight="duotone" />
+        </span>
+        <span className="mobile-grid-label line-clamp-2 text-[9.5px] leading-tight min-[360px]:text-[10.5px]">
+          {item.shortLabel ?? item.label}
+        </span>
+      </Link>
+    );
+  };
+
+  if (user.role === 'admin') {
+    const adminItems: AdminNavItem[] = [
+      ...ADMIN_LEMBAGA_ITEMS,
+      ...ADMIN_GURU_ITEMS,
+      ...ADMIN_MURID_ITEMS,
+      ADMIN_AKUN_ITEM,
+    ];
+    return (
+      <nav aria-label="Menu utama" className="grid grid-cols-4 gap-1.5 min-[360px]:gap-2">
+        {adminItems.map(renderAdminTile)}
+      </nav>
+    );
+  }
+
+  const hasWaliKelas = (user.kelasBinaan?.length ?? 0) > 0;
+  return (
+    <nav aria-label="Menu utama" className="space-y-3.5">
+      {hasWaliKelas ? (
+        <div className="space-y-1.5">
+          <div className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Wali Kelas
+          </div>
+          <div className="grid grid-cols-4 gap-1.5 min-[360px]:gap-2">
+            {renderGuruTile(WALI_KELAS_ITEM)}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="space-y-1.5">
+        <div className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Perencanaan
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 min-[360px]:gap-2">
+          {PERENCANAAN_ITEMS.map(renderGuruTile)}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Pelaksanaan
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 min-[360px]:gap-2">
+          {PELAKSANAAN_ITEMS.map(renderGuruTile)}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Penilaian
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 min-[360px]:gap-2">
+          {PENILAIAN_ITEMS.map(renderGuruTile)}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
 function AppShell() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const isMobilePhone = useMediaQuery('(max-width: 639px)');
   const [navCollapsed, setNavCollapsed] = useState(() => {
     try {
       return window.localStorage.getItem('nav-collapsed') === '1';
@@ -800,6 +949,7 @@ function AppShell() {
   const [adminLembagaOpen, setAdminLembagaOpen] = useState(false);
   const [adminMuridOpen, setAdminMuridOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [logoGagal, setLogoGagal] = useState(false);
   const [perencanaanOpen, setPerencanaanOpen] = useState(false);
   const [pelaksanaanOpen, setPelaksanaanOpen] = useState(false);
   const [penilaianOpen, setPenilaianOpen] = useState(false);
@@ -899,11 +1049,19 @@ function AppShell() {
     },
   });
 
+  const profilLembaga = lembagaProfilQuery.data?.profil;
+  const namaLembaga = profilLembaga?.namaMadrasah || 'MTs NW Pendem';
+  // Logo madrasah yang diunggah di Profil Madrasah dipakai sebagai ikon profil admin.
+  const logoLembaga = isAdmin ? (profilLembaga?.logoUrl || '').trim() : '';
+
+  useEffect(() => {
+    setLogoGagal(false);
+  }, [logoLembaga]);
+
   if (!user) {
     return <Outlet />;
   }
 
-  const namaLembaga = lembagaProfilQuery.data?.profil.namaMadrasah || 'MTs NW Pendem';
 
   const toggleNavigation = () => {
     if (isDesktop) {
@@ -945,9 +1103,9 @@ function AppShell() {
               aria-label={navCollapsed ? 'Tampilkan menu samping' : 'Sembunyikan menu samping'}
               aria-expanded={!navCollapsed}
               aria-controls="app-navigation-desktop"
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fern-100 text-[var(--primary)] ring-1 ring-black/5 transition-colors hover:bg-fern-200 cursor-pointer"
             >
-              <List size={22} aria-hidden="true" />
+              <List size={22} weight="bold" aria-hidden="true" />
             </button>
           </div>
 
@@ -974,6 +1132,47 @@ function AppShell() {
             />
           </div>
         </aside>
+      ) : isMobilePhone ? (
+        <dialog
+          ref={mobileDrawerRef}
+          id="app-navigation-drawer"
+          aria-label="Menu navigasi"
+          {...LIGHT_DISMISS_PROPS}
+          onClose={() => setMobileNavOpen(false)}
+          className="app-drawer-bottom m-0 mt-auto max-h-[82dvh] w-full max-w-none overflow-hidden rounded-t-2xl rounded-b-none border-0 border-t border-[var(--border-subtle)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-2xl backdrop:bg-[var(--overlay)]"
+        >
+          <div
+            className="flex max-h-[82dvh] flex-col overflow-y-auto px-2.5 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] min-[360px]:px-3"
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest('a')) setMobileNavOpen(false);
+            }}
+          >
+            <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-[var(--border-subtle)]" aria-hidden="true" />
+            <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+              <div className="flex h-9 min-w-0 flex-1 items-center overflow-hidden">
+                <img
+                  src="/logo-horizontal.png"
+                  alt="Administrasi Guru Madrasah"
+                  className="-ms-0.5 w-[min(108px,100%)] max-w-none shrink-0 object-contain"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Tutup menu"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <MobileGridMenu
+              user={user}
+              currentPath={currentPath}
+              currentPage={currentPage}
+              currentAdminTab={currentAdminTab}
+            />
+          </div>
+        </dialog>
       ) : (
         <dialog
           ref={mobileDrawerRef}
@@ -991,11 +1190,13 @@ function AppShell() {
             }}
           >
             <div className="-mx-3 mb-2 flex min-h-12 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 pb-2">
-              <img
-                src="/logo-horizontal.png"
-                alt="Administrasi Guru Madrasah"
-                className="h-10 w-auto max-w-[200px] object-contain px-1"
-              />
+              <div className="flex h-9 min-w-0 flex-1 items-center overflow-hidden">
+                <img
+                  src="/logo-horizontal.png"
+                  alt="Administrasi Guru Madrasah"
+                  className="-ms-0.5 w-[min(108px,100%)] max-w-none shrink-0 object-contain"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
@@ -1032,19 +1233,18 @@ function AppShell() {
         <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 no-print sm:gap-3 sm:px-6">
           <div className="flex min-w-0 items-center">
             {!isDesktop ? (
-              <img
-                src="/logo-horizontal.png"
-                alt="Administrasi Guru Madrasah"
-                className="h-9 w-auto max-w-[180px] object-contain"
-              />
+              <div className="flex h-9 items-center overflow-hidden sm:h-10">
+                <img
+                  src="/logo-horizontal.png"
+                  alt="Administrasi Guru Madrasah"
+                  className="-ms-0.5 w-[min(100px,calc(100vw-130px))] max-w-none shrink-0 object-contain sm:w-[112px]"
+                />
+              </div>
             ) : null}
           </div>
 
           <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2.5">
             <div className="relative flex min-w-0 items-center gap-2 sm:gap-2.5">
-              <div className="max-w-[110px] truncate text-right text-sm font-semibold leading-tight text-[var(--text)] sm:max-w-[240px]">
-                {isAdmin ? namaLembaga : user.nama}
-              </div>
               <button
                 type="button"
                 popoverTarget="account-menu"
@@ -1053,8 +1253,17 @@ function AppShell() {
                 aria-label={isAdmin ? `Menu ${namaLembaga}` : `Menu profil ${user.nama}`}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--nav-hover-bg)] cursor-pointer"
               >
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-fern-100 text-xs font-semibold text-[var(--primary)] ring-1 ring-fern-900/10">
-                  {getInitials(isAdmin ? namaLembaga : user.nama)}
+                <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-fern-100 text-xs font-semibold text-[var(--primary)] ring-1 ring-fern-900/10">
+                  {logoLembaga && !logoGagal ? (
+                    <img
+                      src={logoLembaga}
+                      alt=""
+                      className="h-full w-full bg-white object-contain p-[2px]"
+                      onError={() => setLogoGagal(true)}
+                    />
+                  ) : (
+                    getInitials(isAdmin ? namaLembaga : user.nama)
+                  )}
                 </span>
               </button>
               <div
@@ -1064,6 +1273,28 @@ function AppShell() {
                 onToggle={(event) => setAccountMenuOpen(event.newState === 'open')}
                 className="w-44 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-1.5 shadow-lg"
               >
+                {isAdmin ? (
+                  <Link
+                    to="/admin"
+                    search={{ tab: 'profil_madrasah' }}
+                    onClick={() => accountMenuRef.current?.hidePopover()}
+                    className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)]"
+                  >
+                    <Buildings size={16} aria-hidden="true" />
+                    <span>Profil Madrasah</span>
+                  </Link>
+                ) : (
+                  <Link
+                    to="/"
+                    search={{ page: 'profil' }}
+                    onClick={() => accountMenuRef.current?.hidePopover()}
+                    className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)]"
+                  >
+                    <UserCircle size={16} aria-hidden="true" />
+                    <span>Profil Guru</span>
+                  </Link>
+                )}
+                <div className="my-1 h-px bg-[var(--border-subtle)]" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => {
@@ -1077,27 +1308,83 @@ function AppShell() {
                 </button>
               </div>
             </div>
-
-            {!isDesktop ? (
-              <button
-                type="button"
-                onClick={toggleNavigation}
-                aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-                aria-expanded={mobileNavOpen}
-                aria-controls="app-navigation-drawer"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-              >
-                <List size={22} aria-hidden="true" />
-              </button>
-            ) : null}
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-3 outline-none sm:p-6 print:p-0">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-w-0 flex-1 p-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] outline-none sm:p-6 sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-6 print:p-0"
+        >
           <div className="mx-auto max-w-[1440px] print:max-w-none">
             <Outlet />
           </div>
         </main>
+
+        {!isDesktop ? (
+          <nav
+            aria-label="Navigasi bawah mobile"
+            className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--surface)]/95 px-4 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))] backdrop-blur-sm shadow-[0_-4px_16px_rgba(18,36,10,0.06)] no-print"
+          >
+            <div className="mx-auto grid max-w-md grid-cols-2 gap-2">
+              {(() => {
+                const isDashboardActive = isAdmin
+                  ? currentPath === '/admin' && currentAdminTab === 'ringkasan'
+                  : currentPath === '/' && currentPage === 'home';
+                const itemCls = (active: boolean, useActiveBg = true) =>
+                  `flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 transition-colors cursor-pointer ${
+                    active
+                      ? useActiveBg
+                        ? 'bg-[var(--nav-active-bg)] font-semibold text-[var(--nav-active-text)]'
+                        : 'font-semibold text-[var(--primary)]'
+                      : 'font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]'
+                  }`;
+                return (
+                  <>
+                    {isAdmin ? (
+                      <Link
+                        to="/admin"
+                        search={{ tab: 'ringkasan' }}
+                        aria-current={isDashboardActive ? 'page' : undefined}
+                        className={itemCls(isDashboardActive)}
+                      >
+                        <House size={21} weight={isDashboardActive ? 'fill' : 'regular'} aria-hidden="true" />
+                        <span className="text-[11px] leading-tight">Dashboard</span>
+                      </Link>
+                    ) : (
+                      <Link
+                        to="/"
+                        search={{ page: 'home' }}
+                        aria-current={isDashboardActive ? 'page' : undefined}
+                        className={itemCls(isDashboardActive)}
+                      >
+                        <House size={21} weight={isDashboardActive ? 'fill' : 'regular'} aria-hidden="true" />
+                        <span className="text-[11px] leading-tight">Dashboard</span>
+                      </Link>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={toggleNavigation}
+                      aria-label={mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+                      aria-expanded={mobileNavOpen}
+                      aria-controls="app-navigation-drawer"
+                      className={itemCls(mobileNavOpen, false)}
+                    >
+                      <List
+                        size={21}
+                        weight={mobileNavOpen ? 'bold' : 'regular'}
+                        className="text-[var(--primary)]"
+                        aria-hidden="true"
+                      />
+                      <span className="text-[11px] leading-tight">Menu</span>
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+          </nav>
+        ) : null}
       </div>
     </div>
   );

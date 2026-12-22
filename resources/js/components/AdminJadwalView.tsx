@@ -1,7 +1,6 @@
 ﻿import {
   buildJamSlotRanges,
   findJadwalConflicts,
-  formatJamDayRange,
   formatJamSlots,
   HARI_OPTIONS,
   KELAS_OPTIONS,
@@ -15,22 +14,41 @@
 } from '@madrasah/shared';
 import { CircleNotch, Clock, PencilSimple, Plus, Trash, Warning } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
-import { useLembagaProfil } from '../lib/useLembagaData';
+import { useLembagaProfil, withCurrentOption } from '../lib/useLembagaData';
 import { useConfirm } from './ConfirmDialog';
 import { ModalDialog } from './ModalDialog';
+import { TableRowActions } from './TableRowActions';
 
 const JAM_SLOTS = Array.from({ length: TOTAL_JAM_PELAJARAN }, (_, idx) => idx + 1);
 const JAM_DEFAULT = { masuk: '07:00', pulang: '13:00' } as const;
 
-function kelasChipColor(kelas: string): string {
-  if (kelas.startsWith('VII-A')) return 'bg-fern-500/15 text-fern-800 border-fern-400/60';
-  if (kelas.startsWith('VII-B')) return 'bg-fern-200/60 text-fern-800 border-fern-300';
-  if (kelas.startsWith('VIII-A')) return 'bg-fern-100 text-fern-700 border-fern-300';
-  if (kelas.startsWith('VIII-B')) return 'bg-fern-400/15 text-fern-800 border-fern-400';
-  if (kelas.startsWith('IX-A')) return 'bg-fern-300/30 text-fern-900 border-fern-300';
-  return 'bg-fern-900/10 text-fern-900 border-fern-400/50';
+const GURU_CHIP_PALETTE = [
+  'bg-emerald-50 text-emerald-900 border-emerald-300',
+  'bg-sky-50 text-sky-900 border-sky-300',
+  'bg-amber-50 text-amber-900 border-amber-300',
+  'bg-violet-50 text-violet-900 border-violet-300',
+  'bg-rose-50 text-rose-900 border-rose-300',
+  'bg-teal-50 text-teal-900 border-teal-300',
+  'bg-orange-50 text-orange-900 border-orange-300',
+  'bg-indigo-50 text-indigo-900 border-indigo-300',
+  'bg-cyan-50 text-cyan-900 border-cyan-300',
+  'bg-fuchsia-50 text-fuchsia-900 border-fuchsia-300',
+  'bg-lime-50 text-lime-900 border-lime-300',
+  'bg-blue-50 text-blue-900 border-blue-300',
+  'bg-pink-50 text-pink-900 border-pink-300',
+  'bg-yellow-50 text-yellow-900 border-yellow-300',
+  'bg-purple-50 text-purple-900 border-purple-300',
+  'bg-slate-100 text-slate-900 border-slate-300',
+] as const;
+
+function hashTeacherName(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) {
+    h = (h * 31 + name.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
 }
 
 interface AdminJadwalViewProps {
@@ -44,9 +62,29 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
   const confirm = useConfirm();
   const { tahunPelajaranAktif, semesterAktif } = useLembagaProfil();
 
-  const [kelasFilter, setKelasFilter] = useState<string>(KELAS_OPTIONS[0]);
+  const [kelasFilter, setKelasFilter] = useState<string>('');
 
   const jamQuery = useQuery({ queryKey: ['jam-belajar'], queryFn: () => api.listJamBelajar() });
+
+  // Pilihan kelas diambil dari master halaman Kelas (lembaga_kelas) agar selalu sinkron.
+  const kelasQuery = useQuery({
+    queryKey: ['admin', 'lembaga', 'kelas'],
+    queryFn: () => api.listLembagaKelas(),
+  });
+
+  const kelasOptions = useMemo(() => {
+    const names = (kelasQuery.data?.items ?? [])
+      .map((k) => k.nama.trim())
+      .filter(Boolean);
+    if (names.length > 0) return names;
+    return kelasQuery.isLoading ? [] : [...KELAS_OPTIONS];
+  }, [kelasQuery.data?.items, kelasQuery.isLoading]);
+
+  useEffect(() => {
+    if (kelasOptions.length > 0 && !kelasOptions.includes(kelasFilter)) {
+      setKelasFilter(kelasOptions[0]);
+    }
+  }, [kelasOptions, kelasFilter]);
 
   // Pilihan mapel diambil dari master Mata Pelajaran agar ejaan selalu sama
   // dengan data JJM yang dipakai RPE.
@@ -136,6 +174,27 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
     return map;
   }, [teacherAccounts]);
 
+  // Tetapkan warna unik & stabil per guru berdasarkan daftar guru terurut.
+  const guruColorMap = useMemo(() => {
+    const names = new Set<string>();
+    for (const t of teacherAccounts) names.add(t.nama.trim());
+    for (const j of jadwalList) {
+      const n = j.guruNama.trim();
+      if (n) names.add(n);
+    }
+    const sorted = Array.from(names).sort((a, b) => a.localeCompare(b));
+    const map = new Map<string, string>();
+    sorted.forEach((name, idx) => {
+      map.set(name, GURU_CHIP_PALETTE[idx % GURU_CHIP_PALETTE.length]);
+    });
+    return map;
+  }, [teacherAccounts, jadwalList]);
+
+  const guruChipColor = (guruNama: string): string => {
+    const key = guruNama.trim();
+    return guruColorMap.get(key) ?? GURU_CHIP_PALETTE[hashTeacherName(key) % GURU_CHIP_PALETTE.length];
+  };
+
   const mapelMismatch =
     teacherMapel !== '' && teacherMapel !== '-' && form.mapel !== '' && teacherMapel !== form.mapel;
 
@@ -143,6 +202,11 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
     const row = mapelMaster.find((m) => m.nama === form.mapel);
     return row && row.jjm > 0 ? row.jjm : null;
   }, [mapelMaster, form.mapel]);
+
+  const kelasChoices = useMemo(
+    () => withCurrentOption(kelasOptions, form.kelas),
+    [kelasOptions, form.kelas],
+  );
 
   // Pastikan nilai mapel yang sedang dipakai selalu ada di daftar pilihan,
   // meski master mapel sudah diubah operator.
@@ -337,8 +401,8 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
+        <div className="space-y-1.5 max-sm:flex max-sm:flex-col max-sm:items-center">
           <h1 className="text-[13px] font-medium">Jadwal Mengajar Guru Mapel</h1>
           <span className="inline-flex min-h-[30px] items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 text-xs font-medium text-[var(--text-muted)]">
             Periode aktif: {tahunPelajaranAktif} · Semester {semesterAktif}
@@ -350,7 +414,7 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
           className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
         >
           <Plus size={16} weight="bold" aria-hidden="true" />
-          <span className="max-sm:sr-only">Tambah Jadwal</span>
+          <span>Tambah Jadwal</span>
         </button>
       </div>
 
@@ -376,9 +440,9 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
       </div>
 
       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Kalender Jadwal Mingguan</h2>
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
+          <h2 className="text-base font-semibold">Jadwal Mingguan</h2>
+          <div className="filter-row-scroll max-sm:mx-auto">
             <button
               type="button"
               onClick={openJamModal}
@@ -391,13 +455,18 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
               aria-label="Filter kelas"
               value={kelasFilter}
               onChange={(e) => setKelasFilter(e.target.value)}
-              className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-[11px] font-semibold text-[var(--text)] sm:text-xs"
+              disabled={kelasOptions.length === 0}
+              className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-[11px] font-semibold text-[var(--text)] sm:text-xs disabled:opacity-60"
             >
-              {KELAS_OPTIONS.map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
+              {kelasOptions.length === 0 ? (
+                <option value="">Memuat kelas...</option>
+              ) : (
+                kelasOptions.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))
+              )}
             </select>
           </div>
         </div>
@@ -405,7 +474,7 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
         <div
           tabIndex={0}
           role="region"
-          aria-label="Kalender jadwal mengajar mingguan"
+          aria-label="Jadwal mengajar mingguan"
           className="table-wrapper rounded-xl border border-[var(--border-subtle)]"
         >
           <table
@@ -417,23 +486,15 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
                 <th scope="col" className="w-24 border-b border-r border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">
                   Jam Ke-
                 </th>
-                {HARI_OPTIONS.map((hari) => {
-                  const range = formatJamDayRange(jamByHari.get(hari));
-                  return (
-                    <th
-                      key={hari}
-                      scope="col"
-                      className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 last:border-r-0 sm:px-3 sm:py-2.5"
-                    >
-                      <span className="block">{hari}</span>
-                      {range ? (
-                        <span className="mt-0.5 block text-[11px] font-normal normal-case text-[var(--text-muted)]">
-                          {range}
-                        </span>
-                      ) : null}
-                    </th>
-                  );
-                })}
+                {HARI_OPTIONS.map((hari) => (
+                  <th
+                    key={hari}
+                    scope="col"
+                    className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 last:border-r-0 sm:px-3 sm:py-2.5"
+                  >
+                    <span className="block">{hari}</span>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -487,7 +548,7 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
                                 className={`flex w-full items-stretch overflow-hidden rounded-md border text-[11px] leading-tight transition-colors ${
                                   isConflict
                                     ? 'border-[var(--danger)] bg-[var(--danger-bg)] text-[var(--danger)]'
-                                    : kelasChipColor(item.kelas)
+                                    : guruChipColor(item.guruNama)
                                 }`}
                               >
                                 <div
@@ -518,41 +579,43 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
                                     </div>
                                   ) : null}
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openEdit(item);
-                                  }}
-                                  aria-label={`Edit jadwal ${item.hari} ${item.kelas} ${item.mapel}`}
-                                  title="Edit jadwal"
-                                  className="calendar-chip inline-flex shrink-0 items-center justify-center border-l border-current/15 px-1.5 hover:bg-fern-900/5 cursor-pointer"
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="flex shrink-0 items-stretch"
                                 >
-                                  <PencilSimple size={13} aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={delMut.isPending}
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    const yakin = await confirm({
-                                      title: 'Hapus jadwal?',
-                                      description: `${item.hari} (${item.kelas} - ${item.mapel}) akan dihapus dari jadwal mengajar.`,
-                                    });
-                                    if (yakin) {
-                                      delMut.mutate(item.id);
-                                    }
-                                  }}
-                                  aria-label={`Hapus jadwal ${item.hari} ${item.kelas} ${item.mapel}`}
-                                  title="Hapus jadwal"
-                                  className="calendar-chip inline-flex shrink-0 items-center justify-center border-l border-current/15 px-1.5 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-                                >
-                                  {delMut.isPending && delMut.variables === item.id ? (
-                                    <CircleNotch size={13} weight="bold" className="animate-spin" aria-hidden="true" />
-                                  ) : (
-                                    <Trash size={13} aria-hidden="true" />
-                                  )}
-                                </button>
+                                  <TableRowActions
+                                    compact
+                                    label={`Aksi jadwal ${item.hari} ${item.kelas} ${item.mapel}`}
+                                    triggerClassName="calendar-chip h-full w-7 rounded-none border-0 border-l border-current/15 bg-transparent text-current hover:bg-fern-900/5 aria-expanded:bg-fern-900/10"
+                                    actions={[
+                                      {
+                                        label: 'Edit',
+                                        icon: <PencilSimple size={15} aria-hidden="true" />,
+                                        onSelect: () => openEdit(item),
+                                      },
+                                      {
+                                        label: 'Hapus',
+                                        danger: true,
+                                        disabled: delMut.isPending,
+                                        icon:
+                                          delMut.isPending && delMut.variables === item.id ? (
+                                            <CircleNotch size={15} weight="bold" className="animate-spin" aria-hidden="true" />
+                                          ) : (
+                                            <Trash size={15} aria-hidden="true" />
+                                          ),
+                                        onSelect: async () => {
+                                          const yakin = await confirm({
+                                            title: 'Hapus jadwal?',
+                                            description: `${item.hari} (${item.kelas} - ${item.mapel}) akan dihapus dari jadwal mengajar.`,
+                                          });
+                                          if (yakin) {
+                                            delMut.mutate(item.id);
+                                          }
+                                        },
+                                      },
+                                    ]}
+                                  />
+                                </div>
                               </div>
                             );
                           })}
@@ -672,7 +735,7 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
                 className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm"
               >
                 <option value="">Pilih Kelas *</option>
-                {KELAS_OPTIONS.map((k) => (
+                {kelasChoices.map((k) => (
                   <option key={k} value={k}>
                     {k}
                   </option>
@@ -810,11 +873,7 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
                 disabled={saveMut.isPending || delMut.isPending || liveConflicts.length > 0}
                 className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
               >
-                {saveMut.isPending
-                  ? 'Menyimpan...'
-                  : editingId !== null
-                    ? 'Perbarui Jadwal'
-                    : 'Simpan Jadwal'}
+                {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
               </button>
             </div>
           </div>
@@ -923,7 +982,7 @@ export function AdminJadwalView({ jadwalList, guruList, daftarGuruList }: AdminJ
               disabled={jamSaveMut.isPending}
               className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
             >
-              {jamSaveMut.isPending ? 'Menyimpan...' : 'Simpan Jam'}
+              {jamSaveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>

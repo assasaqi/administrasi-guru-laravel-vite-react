@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Api;
+use App\Support\RichText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,14 +12,15 @@ class PerangkatController extends Controller
 {
     private const JENIS = ['atp', 'modul', 'kktp'];
 
-    private const MAX_BYTES = 200000;
+    private const MAX_BYTES = 300000;
 
     public function index(Request $request): JsonResponse
     {
         $data = $this->identity($request);
+        $user = $request->user();
 
         $rows = DB::table('perangkat_dokumen')
-            ->where('user_id', $request->user()->id)
+            ->where('user_id', $user->id)
             ->where('jenis', $data['jenis'])
             ->where('tahun_pelajaran', $data['tahunPelajaran'])
             ->where('semester', $data['semester'])
@@ -26,6 +28,17 @@ class PerangkatController extends Controller
             ->where('kelas', $data['kelas'])
             ->orderBy('id')
             ->get();
+
+        if ($rows->isEmpty() && ($user->role ?? '') !== 'admin') {
+            $rows = $this->cloneFromMaster(
+                $user,
+                $data['jenis'],
+                $data['tahunPelajaran'],
+                $data['semester'],
+                $data['mapel'],
+                $data['kelas'],
+            );
+        }
 
         return response()->json([
             'ok' => true,
@@ -162,8 +175,8 @@ class PerangkatController extends Controller
             return [
                 'items' => $this->items($data['items'] ?? [], fn (array $item) => [
                     'elemen' => $this->text($item['elemen'] ?? '', 150),
-                    'capaianPembelajaran' => $this->text($item['capaianPembelajaran'] ?? '', 5000),
-                    'tujuanPembelajaran' => $this->text($item['tujuanPembelajaran'] ?? '', 5000),
+                    'capaianPembelajaran' => RichText::sanitize($item['capaianPembelajaran'] ?? '', 10000),
+                    'tujuanPembelajaran' => RichText::sanitize($item['tujuanPembelajaran'] ?? '', 10000),
                     'alokasiJp' => $this->int($item['alokasiJp'] ?? 0, 0, 200),
                     'keterangan' => $this->text($item['keterangan'] ?? '', 1000),
                 ]),
@@ -173,44 +186,50 @@ class PerangkatController extends Controller
         if ($jenis === 'kktp') {
             return [
                 'items' => $this->items($data['items'] ?? [], fn (array $item) => [
-                    'tujuanPembelajaran' => $this->text($item['tujuanPembelajaran'] ?? '', 5000),
-                    'kriteria' => $this->text($item['kriteria'] ?? '', 5000),
-                    'perluBimbingan' => $this->text($item['perluBimbingan'] ?? '', 3000),
-                    'cukup' => $this->text($item['cukup'] ?? '', 3000),
-                    'baik' => $this->text($item['baik'] ?? '', 3000),
-                    'sangatBaik' => $this->text($item['sangatBaik'] ?? '', 3000),
+                    'tujuanPembelajaran' => RichText::sanitize($item['tujuanPembelajaran'] ?? '', 10000),
+                    'kriteria' => RichText::sanitize($item['kriteria'] ?? '', 10000),
+                    'perluBimbingan' => RichText::sanitize($item['perluBimbingan'] ?? '', 6000),
+                    'cukup' => RichText::sanitize($item['cukup'] ?? '', 6000),
+                    'baik' => RichText::sanitize($item['baik'] ?? '', 6000),
+                    'sangatBaik' => RichText::sanitize($item['sangatBaik'] ?? '', 6000),
                     'tindakLanjut' => $this->text($item['tindakLanjut'] ?? '', 1000),
                 ]),
             ];
         }
 
-        $fields = [
+        $plainFields = [
             'alokasiWaktu' => 150,
             'jumlahPertemuan' => 150,
-            'kompetensiAwal' => 10000,
-            'profilPelajar' => 10000,
-            'saranaPrasarana' => 10000,
-            'targetPesertaDidik' => 10000,
-            'modelPembelajaran' => 10000,
-            'tujuanPembelajaran' => 10000,
-            'pemahamanBermakna' => 10000,
-            'pertanyaanPemantik' => 10000,
-            'kegiatanPendahuluan' => 10000,
-            'kegiatanInti' => 20000,
-            'kegiatanPenutup' => 10000,
-            'asesmen' => 10000,
-            'pengayaan' => 10000,
-            'remedial' => 10000,
-            'refleksi' => 10000,
-            'lampiranLkpd' => 20000,
-            'lampiranBahan' => 20000,
-            'glosarium' => 10000,
-            'daftarPustaka' => 10000,
+        ];
+
+        $richFields = [
+            'kompetensiAwal' => 15000,
+            'profilPelajar' => 15000,
+            'saranaPrasarana' => 15000,
+            'targetPesertaDidik' => 15000,
+            'modelPembelajaran' => 15000,
+            'tujuanPembelajaran' => 15000,
+            'pemahamanBermakna' => 15000,
+            'pertanyaanPemantik' => 15000,
+            'kegiatanPendahuluan' => 15000,
+            'kegiatanInti' => 30000,
+            'kegiatanPenutup' => 15000,
+            'asesmen' => 15000,
+            'pengayaan' => 15000,
+            'remedial' => 15000,
+            'refleksi' => 15000,
+            'lampiranLkpd' => 30000,
+            'lampiranBahan' => 30000,
+            'glosarium' => 15000,
+            'daftarPustaka' => 15000,
         ];
 
         $result = [];
-        foreach ($fields as $key => $max) {
+        foreach ($plainFields as $key => $max) {
             $result[$key] = $this->text($data[$key] ?? '', $max);
+        }
+        foreach ($richFields as $key => $max) {
+            $result[$key] = RichText::sanitize($data[$key] ?? '', $max);
         }
 
         return $result;
@@ -244,6 +263,81 @@ class PerangkatController extends Controller
         $number = is_numeric($value) ? (int) $value : 0;
 
         return max($min, min($max, $number));
+    }
+
+    /**
+     * Salin perangkat master madrasah (milik akun admin) ke akun guru saat guru
+     * pertama kali membuka CP & ATP, KKTP, atau Modul Ajar mapel yang diampunya.
+     *
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    private function cloneFromMaster(
+        object $user,
+        string $jenis,
+        string $tahunPelajaran,
+        string $semester,
+        string $mapel,
+        string $kelas,
+    ) {
+        $masterRows = DB::table('perangkat_dokumen as d')
+            ->join('users as u', 'u.id', '=', 'd.user_id')
+            ->where('u.role', 'admin')
+            ->where('d.jenis', $jenis)
+            ->where('d.tahun_pelajaran', $tahunPelajaran)
+            ->where('d.semester', $semester)
+            ->where('d.mapel', $mapel)
+            ->where('d.kelas', $kelas)
+            ->select('d.*')
+            ->orderBy('d.id')
+            ->get();
+
+        if ($masterRows->isEmpty()) {
+            return collect();
+        }
+
+        return DB::transaction(function () use ($user, $jenis, $tahunPelajaran, $semester, $mapel, $kelas, $masterRows) {
+            $existing = DB::table('perangkat_dokumen')
+                ->where('user_id', $user->id)
+                ->where('jenis', $jenis)
+                ->where('tahun_pelajaran', $tahunPelajaran)
+                ->where('semester', $semester)
+                ->where('mapel', $mapel)
+                ->where('kelas', $kelas)
+                ->orderBy('id')
+                ->get();
+
+            if ($existing->isNotEmpty()) {
+                return $existing;
+            }
+
+            $now = now();
+            foreach ($masterRows as $row) {
+                DB::table('perangkat_dokumen')->insert([
+                    'user_id' => $user->id,
+                    'nama_guru' => (string) $user->nama,
+                    'jenis' => (string) $row->jenis,
+                    'tahun_pelajaran' => (string) $row->tahun_pelajaran,
+                    'semester' => (string) $row->semester,
+                    'mapel' => (string) $row->mapel,
+                    'kelas' => (string) $row->kelas,
+                    'fase' => (string) ($row->fase ?: 'D'),
+                    'judul' => (string) ($row->judul ?? ''),
+                    'data' => (string) $row->data,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            return DB::table('perangkat_dokumen')
+                ->where('user_id', $user->id)
+                ->where('jenis', $jenis)
+                ->where('tahun_pelajaran', $tahunPelajaran)
+                ->where('semester', $semester)
+                ->where('mapel', $mapel)
+                ->where('kelas', $kelas)
+                ->orderBy('id')
+                ->get();
+        });
     }
 
     /**

@@ -22,16 +22,20 @@ class SiswaController extends Controller
             'tempat_lahir', 'tanggal_lahir', 'status', 'foto_url', 'tahun_pelajaran',
         ]);
 
-        // Data siswa mengikuti tahun pelajaran aktif yang diatur admin.
-        $query->where('tahun_pelajaran', PeriodeAktif::tahun());
+        // Data siswa mengikuti tahun pelajaran yang dipilih, default periode aktif admin.
+        $reqTahun = trim((string) $request->query('tahunPelajaran', ''));
+        $query->where('tahun_pelajaran', $reqTahun !== '' ? $reqTahun : PeriodeAktif::tahun());
 
         if ($kelas !== '') {
             $query->where('kelas', $kelas);
         }
 
-        if ($statusParam !== '' && in_array($statusParam, Api::SISWA_STATUSES, true)) {
-            $query->where('status', $statusParam);
-        } elseif (! $isAdminEndpoint && $statusParam !== 'all') {
+        if ($isAdminEndpoint) {
+            if ($statusParam !== '' && in_array($statusParam, Api::SISWA_STATUSES, true)) {
+                $query->where('status', $statusParam);
+            }
+        } else {
+            // Endpoint non-admin hanya boleh menampilkan siswa berstatus Aktif.
             $query->where('status', 'Aktif');
         }
 
@@ -48,6 +52,14 @@ class SiswaController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $this->validated($request);
+        $user = $request->user();
+
+        if (! $user->isAdmin() && ! $this->isWaliKelas($user, $data['kelas'])) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Hanya admin atau wali kelas terkait yang dapat menambahkan data siswa.',
+            ], 403);
+        }
 
         $id = DB::table('siswa')->insertGetId([
             'kelas' => $data['kelas'],
@@ -72,6 +84,13 @@ class SiswaController extends Controller
 
     public function update(Request $request, string $id): JsonResponse
     {
+        if (! $request->user()->isAdmin()) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Hanya admin yang dapat mengubah data siswa.',
+            ], 403);
+        }
+
         $siswaId = Api::parseId($id);
         if (! $siswaId) {
             return response()->json(['ok' => false, 'message' => 'ID siswa tidak valid.'], 400);
@@ -101,8 +120,15 @@ class SiswaController extends Controller
         ]);
     }
 
-    public function destroy(string $id): JsonResponse
+    public function destroy(Request $request, string $id): JsonResponse
     {
+        if (! $request->user()->isAdmin()) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Hanya admin yang dapat menghapus data siswa.',
+            ], 403);
+        }
+
         $siswaId = Api::parseId($id);
         if (! $siswaId) {
             return response()->json(['ok' => false, 'message' => 'ID siswa tidak valid.'], 400);
@@ -514,19 +540,35 @@ class SiswaController extends Controller
         ]);
     }
 
+    private function isWaliKelas(object $user, string $kelas): bool
+    {
+        $target = mb_strtolower(trim($kelas));
+        if ($target === '') {
+            return false;
+        }
+
+        foreach (Api::kelasBinaanNames($user) as $binaan) {
+            if (mb_strtolower(trim($binaan)) === $target) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @return array<string, array<int, string>>
      */
     private function validationRules(): array
     {
         return [
-            'kelas' => ['required', 'string'],
-            'nis' => ['nullable', 'string'],
-            'nisn' => ['nullable', 'string'],
-            'nama' => ['required', 'string', 'min:2'],
+            'kelas' => ['required', 'string', 'max:50'],
+            'nis' => ['nullable', 'string', 'max:40'],
+            'nisn' => ['nullable', 'string', 'max:40'],
+            'nama' => ['required', 'string', 'min:2', 'max:150'],
             'jk' => ['nullable', 'in:L,P'],
-            'tempatLahir' => ['nullable', 'string'],
-            'tanggalLahir' => ['nullable', 'string'],
+            'tempatLahir' => ['nullable', 'string', 'max:100'],
+            'tanggalLahir' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', 'in:Aktif,Mutasi,Alumni'],
             'fotoUrl' => Api::safePhotoUrlRules(),
         ];

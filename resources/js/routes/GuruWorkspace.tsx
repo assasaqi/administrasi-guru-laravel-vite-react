@@ -8,25 +8,35 @@
   type UserSession,
 } from '@madrasah/shared';
 import {
+  BookOpen,
   CalendarBlank,
+  CalendarCheck,
   CircleNotch,
+  ClipboardText,
+  Eye,
+  GraduationCap,
   ListBullets,
   MagnifyingGlass,
+  NotePencil,
   PencilSimple,
   Plus,
   Printer,
   Trash,
+  UsersThree,
 } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useConfirm } from '../components/ConfirmDialog';
 import { DataTable } from '../components/DataTable';
 import { DatePickerInput } from '../components/DatePickerInput';
+import { DocPreviewModal } from '../components/DocPreviewModal';
+import { RichDocContent, RichTextField } from '../components/DocRichEditor';
 import { ModalDialog } from '../components/ModalDialog';
+import { extractPlainText } from '../lib/docTextFormat';
 import { TableRowActions } from '../components/TableRowActions';
-import { PrintKop, PrintSignature } from '../components/PerangkatShared';
+import { PeriodeFilterSelects, PrintKop, PrintSignature } from '../components/PerangkatShared';
 import { DocIdentity } from '../components/PelaksanaanShared';
 import {
   BahanAjarView,
@@ -45,7 +55,7 @@ import { ProfilGuruView } from '../components/ProfilGuruView';
 import { ProgramView } from '../components/ProgramModules';
 import { WaliKelasView } from '../components/WaliKelasView';
 import { api } from '../lib/api';
-import { useKelasOptions, useLembagaProfil, withCurrentOption } from '../lib/useLembagaData';
+import { useJadwalGuru, useKelasOptions, useLembagaProfil, usePeriodeFilter, withCurrentOption } from '../lib/useLembagaData';
 import { useQueryTab } from '../lib/useQueryTab';
 import { JadwalMingguan } from '../components/JadwalMingguan';
 
@@ -108,18 +118,56 @@ function BerandaView({ user }: { user: UserSession }) {
   const counts = dashQuery.data?.counts;
   const recent = dashQuery.data?.recentJurnal ?? [];
 
-  const jumpCards: { label: string; val: number; page: GuruPageId }[] = [
-    { label: 'Jadwal Mengajar', val: counts?.jadwal ?? 0, page: 'jadwal' },
-    { label: 'Jurnal Mengajar', val: counts?.jurnal ?? 0, page: 'jurnal' },
-    { label: 'Rekap Presensi', val: counts?.presensi ?? 0, page: 'presensi' },
-    { label: 'Bahan Ajar', val: counts?.bahan ?? 0, page: 'bahan' },
-    { label: 'Dokumen LKPD', val: counts?.lkpd ?? 0, page: 'lkpd' },
+  const jumpCards: {
+    label: string;
+    val: number;
+    page: GuruPageId;
+    icon: typeof CalendarBlank;
+    iconTone: string;
+  }[] = [
+    {
+      label: 'Jadwal Mengajar',
+      val: counts?.jadwal ?? 0,
+      page: 'jadwal',
+      icon: CalendarCheck,
+      iconTone: 'bg-sky-100 text-sky-700',
+    },
+    {
+      label: 'Jurnal Mengajar',
+      val: counts?.jurnal ?? 0,
+      page: 'jurnal',
+      icon: NotePencil,
+      iconTone: 'bg-amber-100 text-amber-700',
+    },
+    {
+      label: 'Rekap Presensi',
+      val: counts?.presensi ?? 0,
+      page: 'presensi',
+      icon: UsersThree,
+      iconTone: 'bg-emerald-100 text-emerald-700',
+    },
+    {
+      label: 'Bahan Ajar',
+      val: counts?.bahan ?? 0,
+      page: 'bahan',
+      icon: BookOpen,
+      iconTone: 'bg-violet-100 text-violet-700',
+    },
+    {
+      label: 'Dokumen LKPD',
+      val: counts?.lkpd ?? 0,
+      page: 'lkpd',
+      icon: ClipboardText,
+      iconTone: 'bg-fuchsia-100 text-fuchsia-700',
+    },
     ...((user.kelasBinaan?.length ?? 0) > 0
       ? [
           {
             label: 'Kelas Binaan (Wali Kelas)',
             val: user.kelasBinaan?.length ?? 0,
             page: 'wali_kelas' as GuruPageId,
+            icon: GraduationCap,
+            iconTone: 'bg-rose-100 text-rose-700',
           },
         ]
       : []),
@@ -132,17 +180,32 @@ function BerandaView({ user }: { user: UserSession }) {
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
-        {jumpCards.map((card) => (
-          <button
-            key={card.label}
-            type="button"
-            onClick={() => void navigate({ to: '/', search: { page: card.page } })}
-            className="text-left rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-2 shadow-[var(--shadow)] hover:border-[var(--primary)] transition-colors cursor-pointer sm:rounded-2xl sm:p-4"
-          >
-            <div className="text-[9px] leading-tight text-[var(--text-muted)] sm:text-xs">{card.label}</div>
-            <div className="mt-0.5 text-base font-semibold text-[var(--primary)] sm:mt-1 sm:text-2xl">{card.val}</div>
-          </button>
-        ))}
+        {jumpCards.map((card) => {
+          const CardIcon = card.icon;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => void navigate({ to: '/', search: { page: card.page } })}
+              className="relative flex min-w-0 flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-2 text-left shadow-[var(--shadow)] transition-colors hover:border-[var(--primary)] cursor-pointer sm:rounded-2xl sm:p-4"
+            >
+              <span
+                className={`absolute right-2 top-2 inline-flex h-6 w-6 items-center justify-center rounded-lg ring-1 ring-black/5 sm:right-3 sm:top-3 sm:h-7 sm:w-7 ${card.iconTone}`}
+                aria-hidden="true"
+              >
+                <CardIcon size={14} weight="duotone" />
+              </span>
+              <span className="min-w-0 pr-7 sm:pr-8">
+                <span className="block text-[9px] leading-tight text-[var(--text-muted)] sm:text-xs">
+                  {card.label}
+                </span>
+                <span className="mt-0.5 block text-base font-semibold text-[var(--primary)] sm:mt-1 sm:text-2xl">
+                  {card.val}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-3">
@@ -178,7 +241,9 @@ function BerandaView({ user }: { user: UserSession }) {
                     <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5">{r.tanggal}</td>
                     <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.kelas}</td>
                     <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.jamKe}</td>
-                    <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.tujuanPembelajaran}</td>
+                    <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">
+                      <RichDocContent value={r.tujuanPembelajaran} className="doc-rich-table" fallback="-" />
+                    </td>
                     <td className="border-b border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.statusKeterlaksanaan}</td>
                   </tr>
                 ))
@@ -195,8 +260,12 @@ function BerandaView({ user }: { user: UserSession }) {
 const JADWAL_VIEW_VALUES = ['daftar', 'kalender'] as const;
 
 function JadwalGuruView({ user }: { user: UserSession }) {
-  const jadwalQuery = useQuery({ queryKey: ['jadwal'], queryFn: () => api.listJadwal() });
-  const { profil, tahunPelajaranAktif, semesterAktif } = useLembagaProfil();
+  const { profil, isLoaded, tahun, setTahun, semester, setSemester, tahunOptions } = usePeriodeFilter();
+  const jadwalQuery = useQuery({
+    queryKey: ['jadwal', tahun, semester],
+    queryFn: () => api.listJadwal({ tahunPelajaran: tahun, semester }),
+    enabled: isLoaded,
+  });
   const [view, setView] = useQueryTab('jadwal_tab', 'daftar', JADWAL_VIEW_VALUES);
   const [search, setSearch] = useState('');
 
@@ -231,15 +300,22 @@ function JadwalGuruView({ user }: { user: UserSession }) {
 
   return (
     <div className="space-y-5">
-      <div className="no-print space-y-1.5">
+      <div className="no-print">
         <h1 className="text-[13px] font-medium">Jadwal Mengajar Guru</h1>
-        <span className="inline-flex min-h-[30px] items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-2.5 text-xs font-medium text-[var(--text-muted)]">
-          Periode aktif: {tahunPelajaranAktif} · Semester {semesterAktif}
-        </span>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-center">
+          <div className="filter-row-scroll max-sm:mx-auto">
+            <PeriodeFilterSelects
+              tahun={tahun}
+              onTahunChange={setTahun}
+              tahunOptions={tahunOptions}
+              semester={semester}
+              onSemesterChange={setSemester}
+            />
+          </div>
+
           <div className="segmented" role="group" aria-label="Pilih tampilan jadwal">
             <button
               type="button"
@@ -278,7 +354,7 @@ function JadwalGuruView({ user }: { user: UserSession }) {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={() => window.print()}
@@ -286,7 +362,7 @@ function JadwalGuruView({ user }: { user: UserSession }) {
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Cetak</span>
+            <span>Cetak</span>
           </button>
         </div>
       </div>
@@ -299,16 +375,21 @@ function JadwalGuruView({ user }: { user: UserSession }) {
             { label: 'Mata Pelajaran', value: user.mapel && user.mapel !== '-' ? user.mapel : '-' },
             {
               label: 'Tahun / Semester',
-              value: `${tahunPelajaranAktif} - Semester ${semesterAktif}`,
+              value: `${tahun} - Semester ${semester}`,
             },
             { label: 'Jumlah Jadwal', value: `${items.length} baris` },
           ]}
         />
         <table className="mt-4 w-full border-collapse text-[10px]">
+          <colgroup className="print-colgroup">
+            {['5%', '10%', '15%', '10%', '24%', '11%', '25%'].map((width, index) => (
+              <col key={index} style={{ width }} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
               {['No', 'Hari', 'Jam Ke-', 'Kelas', 'Mata Pelajaran', 'Jumlah Jam', 'Keterangan'].map((head) => (
-                <th key={head} className="-normal text-[13px]">
+                <th key={head} className="font-normal text-[13px]">
                   {head}
                 </th>
               ))}
@@ -369,16 +450,28 @@ const JAM_CHIPS = Array.from({ length: 8 }, (_, idx) => ({
 function JurnalView({ user }: { user: UserSession }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
-  const kelasOptions = useKelasOptions();
-  const { profil } = useLembagaProfil();
-  const jurnalQuery = useQuery({ queryKey: ['jurnal', 'mine'], queryFn: () => api.listJurnal('mine') });
+  const masterKelasOptions = useKelasOptions();
+  const { profil, isLoaded, tahun, setTahun, semester, setSemester, tahunOptions } = usePeriodeFilter();
+  const { allKelasOptions } = useJadwalGuru(user, {
+    tahunPelajaran: tahun,
+    semester,
+    enabled: isLoaded,
+  });
+  const kelasOptions = allKelasOptions.length > 0 ? allKelasOptions : masterKelasOptions;
+  const jurnalQuery = useQuery({
+    queryKey: ['jurnal', 'mine', tahun, semester],
+    queryFn: () => api.listJurnal('mine', { tahunPelajaran: tahun, semester }),
+    enabled: isLoaded,
+  });
 
   const [search, setSearch] = useState('');
   const [bulan, setBulan] = useState('');
+  useEffect(() => setBulan(''), [tahun, semester]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formErr, setFormErr] = useState('');
   const [delErr, setDelErr] = useState('');
+  const [previewItem, setPreviewItem] = useState<JurnalItem | null>(null);
   const [form, setForm] = useState({
     tanggal: todayIso(),
     kelas: KELAS_OPTIONS[0] as string,
@@ -479,7 +572,18 @@ function JurnalView({ user }: { user: UserSession }) {
       {
         accessorKey: 'tujuanPembelajaran',
         header: 'Materi / TP',
-        cell: ({ row }) => <div className="max-w-xs line-clamp-2 text-xs">{row.original.tujuanPembelajaran}</div>,
+        cell: ({ row }) => {
+          const plain = extractPlainText(row.original.tujuanPembelajaran);
+          return (
+            <div className="max-w-xs line-clamp-2 text-xs" title={plain || undefined}>
+              <RichDocContent
+                value={row.original.tujuanPembelajaran}
+                className="doc-rich-table"
+                fallback="-"
+              />
+            </div>
+          );
+        },
       },
       { accessorKey: 'daftarTidakHadir', header: 'Tidak Hadir' },
       { accessorKey: 'statusKeterlaksanaan', header: 'Status' },
@@ -491,6 +595,11 @@ function JurnalView({ user }: { user: UserSession }) {
           <TableRowActions
             label={`Aksi jurnal ${row.original.tanggal} ${row.original.kelas}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewItem(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -517,41 +626,7 @@ function JurnalView({ user }: { user: UserSession }) {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEdit(row.original)}
-              aria-label={`Edit jurnal ${row.original.tanggal} ${row.original.kelas}`}
-              title="Edit jurnal"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-            >
-              <PencilSimple size={14} />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus jurnal?',
-                  description: `Jurnal tanggal ${row.original.tanggal} (${row.original.kelas}) akan dihapus.`,
-                });
-                if (yakin) {
-                  delMut.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus jurnal ${row.original.tanggal} ${row.original.kelas}`}
-              title="Hapus jurnal"
-              disabled={delMut.isPending}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-              <span>Hapus</span>
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -572,7 +647,7 @@ function JurnalView({ user }: { user: UserSession }) {
         item.tanggal,
         item.kelas,
         item.jamKe,
-        item.tujuanPembelajaran,
+        extractPlainText(item.tujuanPembelajaran),
         item.statusKeterlaksanaan,
         item.daftarTidakHadir,
       ]
@@ -584,12 +659,36 @@ function JurnalView({ user }: { user: UserSession }) {
 
   return (
     <div className="space-y-5">
+      {/* Tabel jurnal 8 kolom: cetak mendatar agar materi & catatan terbaca. */}
+      <style>{'@media print { @page { size: A4 landscape; margin: 10mm; } }'}</style>
       <div className="no-print">
         <h1 className="text-[13px] font-medium">Jurnal Mengajar Harian</h1>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-center">
+          <div className="filter-row-scroll max-sm:mx-auto">
+            <PeriodeFilterSelects
+              tahun={tahun}
+              onTahunChange={setTahun}
+              tahunOptions={tahunOptions}
+              semester={semester}
+              onSemesterChange={setSemester}
+            />
+            <select
+              aria-label="Filter bulan"
+              value={bulan}
+              onChange={(e) => setBulan(e.target.value)}
+              className="filter-select min-h-[44px]"
+            >
+              <option value="">Semua Bulan</option>
+              {bulanOptions.map((key) => (
+                <option key={key} value={key}>
+                  {bulanLabel(key)}
+                </option>
+              ))}
+            </select>
+          </div>
           <search className="relative w-full sm:w-64">
             <MagnifyingGlass
               size={16}
@@ -605,21 +704,8 @@ function JurnalView({ user }: { user: UserSession }) {
               className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] pl-9 pr-3 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20"
             />
           </search>
-          <select
-            aria-label="Filter bulan"
-            value={bulan}
-            onChange={(e) => setBulan(e.target.value)}
-            className="filter-select min-h-[44px]"
-          >
-            <option value="">Semua Bulan</option>
-            {bulanOptions.map((key) => (
-              <option key={key} value={key}>
-                {bulanLabel(key)}
-              </option>
-            ))}
-          </select>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={() => window.print()}
@@ -627,7 +713,7 @@ function JurnalView({ user }: { user: UserSession }) {
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
-            <span className="max-sm:sr-only">Cetak</span>
+            <span>Cetak</span>
           </button>
           <button
             type="button"
@@ -635,7 +721,7 @@ function JurnalView({ user }: { user: UserSession }) {
             className="btn-add inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
           >
             <Plus size={16} weight="bold" />
-            <span className="max-sm:sr-only">Tambah Jurnal</span>
+            <span>Tambah Jurnal</span>
           </button>
         </div>
       </div>
@@ -652,17 +738,22 @@ function JurnalView({ user }: { user: UserSession }) {
             { label: 'Mata Pelajaran', value: user.mapel && user.mapel !== '-' ? user.mapel : '-' },
             {
               label: 'Tahun / Semester',
-              value: `${profil?.tahunPelajaranAktif || '-'} — Semester ${profil?.semesterAktif || '-'}`,
+              value: `${tahun} — Semester ${semester}`,
             },
             { label: 'Jumlah Catatan', value: `${filteredJurnal.length} pertemuan` },
           ]}
         />
         <table className="mt-4 w-full border-collapse text-[9px]">
+          <colgroup className="print-colgroup">
+            {['4%', '11%', '8%', '12%', '30%', '10%', '10%', '15%'].map((width, index) => (
+              <col key={index} style={{ width }} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
               {['No', 'Tanggal', 'Kelas', 'Jam', 'Materi / TP', 'Tidak Hadir', 'Status', 'Catatan'].map(
                 (head) => (
-                  <th key={head} className="-normal text-[13px]">
+                  <th key={head} className="font-normal text-[13px]">
                     {head}
                   </th>
                 ),
@@ -683,7 +774,13 @@ function JurnalView({ user }: { user: UserSession }) {
                   <td className="border border-black px-1 py-1">{formatTanggalIndo(item.tanggal)}</td>
                   <td className="border border-black px-1 py-1 text-center">{item.kelas}</td>
                   <td className="border border-black px-1 py-1">{item.jamKe}</td>
-                  <td className="border border-black px-1 py-1">{item.tujuanPembelajaran}</td>
+                  <td className="border border-black px-1 py-1">
+                    <RichDocContent
+                      value={item.tujuanPembelajaran}
+                      className="doc-rich-table"
+                      fallback="-"
+                    />
+                  </td>
                   <td className="border border-black px-1 py-1">{item.daftarTidakHadir || 'Nihil'}</td>
                   <td className="border border-black px-1 py-1 text-center">{item.statusKeterlaksanaan}</td>
                   <td className="border border-black px-1 py-1">{item.catatanKhusus || '-'}</td>
@@ -729,15 +826,16 @@ function JurnalView({ user }: { user: UserSession }) {
           className="space-y-4"
         >
           {formErr ? (
-            <p role="alert" className="text-sm text-[var(--danger)]">
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
               {formErr}
             </p>
           ) : null}
-          <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <label htmlFor="jurnal-modal-tanggal" className="block font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">
-              Tanggal *
-            </label>
-            <div className="sm:flex-1">
+
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label htmlFor="jurnal-modal-tanggal" className="form-label">
+                Tanggal *
+              </label>
               <DatePickerInput
                 id="jurnal-modal-tanggal"
                 required
@@ -745,53 +843,41 @@ function JurnalView({ user }: { user: UserSession }) {
                 onChange={(val) => setForm({ ...form, tanggal: val })}
               />
             </div>
+            <label className="form-field">
+              <span className="form-label">Kelas *</span>
+              <select
+                value={form.kelas}
+                onChange={(e) => setForm({ ...form, kelas: e.target.value })}
+                className="form-control"
+              >
+                {withCurrentOption(kelasOptions, form.kelas).map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Kelas *</span>
-            <select
-              value={form.kelas}
-              onChange={(e) => setForm({ ...form, kelas: e.target.value })}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            >
-              {withCurrentOption(kelasOptions, form.kelas).map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Status *</span>
-            <select
-              value={form.statusKeterlaksanaan}
-              onChange={(e) => setForm({ ...form, statusKeterlaksanaan: e.target.value })}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            >
-              <option value={STATUS_KBM_OPTIONS[0]}>Terlaksana</option>
-              <option value={STATUS_KBM_OPTIONS[1]}>Sebagian</option>
-              <option value={STATUS_KBM_OPTIONS[2]}>Tertunda</option>
-            </select>
-          </label>
 
           <div
             role="group"
             aria-labelledby="jurnal-jam-label"
-            className="flex flex-col gap-1.5 text-xs sm:flex-row sm:items-start sm:gap-4"
+            className="form-field"
           >
-            <span id="jurnal-jam-label" className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0 sm:pt-2">
+            <span id="jurnal-jam-label" className="form-label">
               Jam Pelajaran Ke- *
             </span>
-            <div className="flex flex-wrap gap-2 sm:flex-1">
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
               {JAM_CHIPS.map((chip) => {
                 const checked = form.jamKe.includes(chip.value);
                 return (
                   <label
                     key={chip.value}
                     title={chip.value}
-                    className={`inline-flex min-h-[38px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium ${
+                    className={`inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[10px] border text-sm font-medium transition-colors ${
                       checked
                         ? 'border-[var(--primary)] bg-[var(--nav-active-bg)] text-[var(--nav-active-text)] font-semibold'
-                        : 'border-[var(--border-subtle)] bg-[var(--surface-muted)] text-[var(--text-muted)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:border-[var(--border)]'
                     }`}
                   >
                     <input
@@ -813,58 +899,108 @@ function JurnalView({ user }: { user: UserSession }) {
             </div>
           </div>
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0 sm:pt-2">
-              Materi / TP yang Diajarkan *
-            </span>
-            <textarea
-              required
-              rows={2}
-              placeholder="Kode TP atau ringkasan materi"
-              value={form.tujuanPembelajaran}
-              onChange={(e) => setForm({ ...form, tujuanPembelajaran: e.target.value })}
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm sm:flex-1"
-            />
-          </label>
+          <RichTextField
+            label="Materi / TP yang Diajarkan *"
+            required
+            rows={3}
+            placeholder="Kode TP atau ringkasan materi"
+            value={form.tujuanPembelajaran}
+            onChange={(val) => setForm({ ...form, tujuanPembelajaran: val })}
+          />
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Siswa Tidak Hadir *</span>
-            <input
-              required
-              placeholder="Contoh: Ahmad (S), atau Nihil"
-              value={form.daftarTidakHadir}
-              onChange={(e) => setForm({ ...form, daftarTidakHadir: e.target.value })}
-              className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">Catatan Kendala</span>
+          <div className="form-grid-2">
+            <label className="form-field">
+              <span className="form-label">Status Keterlaksanaan *</span>
+              <select
+                value={form.statusKeterlaksanaan}
+                onChange={(e) => setForm({ ...form, statusKeterlaksanaan: e.target.value })}
+                className="form-control"
+              >
+                <option value={STATUS_KBM_OPTIONS[0]}>Terlaksana</option>
+                <option value={STATUS_KBM_OPTIONS[1]}>Sebagian</option>
+                <option value={STATUS_KBM_OPTIONS[2]}>Tertunda</option>
+              </select>
+            </label>
+            <label className="form-field">
+              <span className="form-label">Siswa Tidak Hadir *</span>
+              <input
+                required
+                placeholder="Contoh: Ahmad (S), atau Nihil"
+                value={form.daftarTidakHadir}
+                onChange={(e) => setForm({ ...form, daftarTidakHadir: e.target.value })}
+                className="form-control"
+              />
+            </label>
+          </div>
+
+          <label className="form-field">
+            <span className="form-label">Catatan Kendala</span>
             <input
               placeholder="Opsional: kendala / tindak lanjut"
               value={form.catatanKhusus}
               onChange={(e) => setForm({ ...form, catatanKhusus: e.target.value })}
-              className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+              className="form-control"
             />
           </label>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
               {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewItem !== null}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem ? `Jurnal Mengajar — ${previewItem.kelas}` : 'Detail Jurnal Mengajar'}
+        subtitle={
+          previewItem
+            ? `${previewItem.tanggal} · Jam ${previewItem.jamKe || '-'} · ${tahun} Semester ${semester}`
+            : undefined
+        }
+        meta={
+          previewItem
+            ? [
+                { label: 'Tanggal', value: previewItem.tanggal },
+                { label: 'Kelas', value: previewItem.kelas },
+                { label: 'Jam Pelajaran', value: previewItem.jamKe || '-' },
+                { label: 'Status KBM', value: previewItem.statusKeterlaksanaan || '-' },
+              ]
+            : []
+        }
+        sections={
+          previewItem
+            ? [
+                {
+                  fields: [
+                    {
+                      label: 'Materi / Tujuan Pembelajaran',
+                      value: previewItem.tujuanPembelajaran,
+                      rich: true,
+                    },
+                    { label: 'Siswa Tidak Hadir', value: previewItem.daftarTidakHadir || 'Nihil' },
+                    { label: 'Catatan Kendala', value: previewItem.catatanKhusus || '-' },
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={previewItem ? () => openEdit(previewItem) : undefined}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }

@@ -15,25 +15,25 @@ class NilaiController extends Controller
         $user = $request->user();
         $pg = Api::pagination($request);
 
+        $periode = PeriodeAktif::current();
         $kelas = trim((string) $request->query('kelas', ''));
         $mapel = trim((string) $request->query('mapel', ''));
-        $semester = trim((string) $request->query('semester', ''));
-        $tahunPelajaran = trim((string) $request->query('tahunPelajaran', ''));
+        $reqSemester = trim((string) $request->query('semester', ''));
+        $reqTahun = trim((string) $request->query('tahunPelajaran', ''));
+        $semester = $reqSemester !== '' ? PeriodeAktif::normalizeSemester($reqSemester) : $periode['semester'];
+        $tahunPelajaran = $reqTahun !== '' ? $reqTahun : $periode['tahun'];
         $kategori = trim((string) $request->query('kategori', ''));
 
-        $baseQuery = DB::table('penilaian_nilai')->where('user_id', $user->id);
+        $baseQuery = DB::table('penilaian_nilai')
+            ->where('user_id', $user->id)
+            ->where('tahun_pelajaran', $tahunPelajaran)
+            ->where('semester', $semester);
 
         if ($kelas !== '') {
             $baseQuery->where('kelas', $kelas);
         }
         if ($mapel !== '') {
             $baseQuery->where('mapel', $mapel);
-        }
-        if ($semester !== '') {
-            $baseQuery->where('semester', $semester);
-        }
-        if ($tahunPelajaran !== '') {
-            $baseQuery->where('tahun_pelajaran', $tahunPelajaran);
         }
         if ($kategori !== '') {
             $baseQuery->where('kategori', $kategori);
@@ -131,20 +131,20 @@ class NilaiController extends Controller
     public function rekap(Request $request): JsonResponse
     {
         $user = $request->user();
+        $periode = PeriodeAktif::current();
         $kelas = trim((string) $request->query('kelas', ''));
-        $semester = trim((string) $request->query('semester', ''));
-        $tahunPelajaran = trim((string) $request->query('tahunPelajaran', ''));
+        $reqSemester = trim((string) $request->query('semester', ''));
+        $reqTahun = trim((string) $request->query('tahunPelajaran', ''));
+        $semester = $reqSemester !== '' ? PeriodeAktif::normalizeSemester($reqSemester) : $periode['semester'];
+        $tahunPelajaran = $reqTahun !== '' ? $reqTahun : $periode['tahun'];
         $mapel = trim((string) $request->query('mapel', ''));
 
-        $query = DB::table('penilaian_nilai')->where('user_id', $user->id);
+        $query = DB::table('penilaian_nilai')
+            ->where('user_id', $user->id)
+            ->where('tahun_pelajaran', $tahunPelajaran)
+            ->where('semester', $semester);
         if ($kelas !== '') {
             $query->where('kelas', $kelas);
-        }
-        if ($semester !== '') {
-            $query->where('semester', $semester);
-        }
-        if ($tahunPelajaran !== '') {
-            $query->where('tahun_pelajaran', $tahunPelajaran);
         }
         if ($mapel !== '') {
             $query->where('mapel', $mapel);
@@ -541,7 +541,7 @@ class NilaiController extends Controller
             'kkm' => ['required', 'integer', 'min:0', 'max:100'],
             'tanggal' => ['nullable', 'string', 'max:20'],
             'keterangan' => ['nullable', 'string', 'max:2000'],
-            'items' => ['nullable', 'array'],
+            'items' => ['nullable', 'array', 'max:200'],
             'items.*.siswaId' => ['nullable', 'integer', 'min:1'],
             'items.*.nis' => ['nullable', 'string', 'max:40'],
             'items.*.namaSiswa' => ['required', 'string', 'max:150'],

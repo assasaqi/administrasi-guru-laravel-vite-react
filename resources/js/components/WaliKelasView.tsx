@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   CircleNotch,
   ClipboardText,
+  Eye,
   FileXls,
   MagnifyingGlass,
   NotePencil,
@@ -23,13 +24,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { downloadCsv } from '../lib/csv';
+import { extractPlainText } from '../lib/docTextFormat';
 import { useLembagaProfil } from '../lib/useLembagaData';
 import { useQueryTab } from '../lib/useQueryTab';
 import { useConfirm } from './ConfirmDialog';
 import { DatePickerInput } from './DatePickerInput';
+import { DocPreviewModal } from './DocPreviewModal';
+import { RichDocContent, RichTextField } from './DocRichEditor';
 import { ModalDialog } from './ModalDialog';
 import { DocIdentity } from './PelaksanaanShared';
 import { PrintKop, PrintSignature } from './PerangkatShared';
+import { TableRowActions } from './TableRowActions';
 
 const WALI_TAB_VALUES = ['ringkasan', 'presensi', 'nilai', 'catatan'] as const;
 type WaliTab = (typeof WALI_TAB_VALUES)[number];
@@ -86,6 +91,7 @@ export function WaliKelasView({ user }: { user: UserSession }) {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewCatatan, setPreviewCatatan] = useState<WaliKelasCatatanItem | null>(null);
   const [form, setForm] = useState<CatatanFormState>(emptyCatatanForm);
   const [formErr, setFormErr] = useState('');
   const [notice, setNotice] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
@@ -144,7 +150,7 @@ export function WaliKelasView({ user }: { user: UserSession }) {
         item.namaSiswa,
         item.nis,
         item.kategori,
-        item.catatan,
+        extractPlainText(item.catatan),
         item.tindakLanjut,
         item.namaGuru,
       ]
@@ -335,7 +341,7 @@ export function WaliKelasView({ user }: { user: UserSession }) {
         c.namaSiswa || 'Umum / Kelas',
         c.nis,
         c.kategori,
-        c.catatan,
+        extractPlainText(c.catatan),
         c.tindakLanjut,
         c.namaGuru,
       ]),
@@ -427,14 +433,16 @@ export function WaliKelasView({ user }: { user: UserSession }) {
 
   return (
     <div className="space-y-5">
+      {/* Tabel rekap memiliki hingga 10 kolom: cetak mendatar agar tidak sempit. */}
+      <style>{'@media print { @page { size: A4 landscape; margin: 10mm; } }'}</style>
       <div className="no-print">
         <h1 className="text-[13px] font-medium">
           Wali Kelas{activeKelas ? ` — ${activeKelas}` : ''}
         </h1>
       </div>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-start">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
+        <div className="filter-row-scroll max-sm:mx-auto">
           {kelasItems.length > 1 ? (
             <select
               aria-label="Pilih kelas binaan"
@@ -457,7 +465,7 @@ export function WaliKelasView({ user }: { user: UserSession }) {
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="action-row-scroll max-sm:mx-auto">
           <button
             type="button"
             onClick={handleExportCsv}
@@ -507,13 +515,18 @@ export function WaliKelasView({ user }: { user: UserSession }) {
 
           {tab === 'ringkasan' ? (
             <>
-              <h2 className="-normal mt-4 text-[13px]">Rekap Siswa & Kehadiran</h2>
+              <h2 className="print-doc-heading mt-4 text-[13px]">Rekap Siswa & Kehadiran</h2>
               <table className="mt-2 w-full border-collapse text-[9px]">
+                <colgroup className="print-colgroup">
+                  {['4%', '8%', '30%', '4%', '6%', '5%', '5%', '5%', '18%', '15%'].map((width, index) => (
+                    <col key={index} style={{ width }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     {['No', 'NIS', 'Nama Siswa', 'L/P', 'Hadir', 'Sakit', 'Izin', 'Alpa', 'Rata-rata Nilai', 'Belum Tuntas'].map(
                       (head) => (
-                        <th key={head} className="-normal text-[13px]">
+                        <th key={head} className="font-normal text-[13px]">
                           {head}
                         </th>
                       ),
@@ -554,13 +567,18 @@ export function WaliKelasView({ user }: { user: UserSession }) {
 
           {tab === 'presensi' ? (
             <>
-              <h2 className="-normal mt-4 text-[13px]">Rekap Kehadiran per Siswa</h2>
+              <h2 className="print-doc-heading mt-4 text-[13px]">Rekap Kehadiran per Siswa</h2>
               <table className="mt-2 w-full border-collapse text-[9px]">
+                <colgroup className="print-colgroup">
+                  {['5%', '10%', '38%', '7%', '6%', '6%', '6%', '7%', '15%'].map((width, index) => (
+                    <col key={index} style={{ width }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     {['No', 'NIS', 'Nama Siswa', 'Hadir', 'Sakit', 'Izin', 'Alpa', 'Total', '% Kehadiran'].map(
                       (head) => (
-                        <th key={head} className="-normal text-[13px]">
+                        <th key={head} className="font-normal text-[13px]">
                           {head}
                         </th>
                       ),
@@ -594,13 +612,18 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                 </tbody>
               </table>
 
-              <h2 className="-normal mt-4 text-[13px]">Riwayat Pertemuan & Presensi Kelas</h2>
+              <h2 className="print-doc-heading mt-4 text-[13px]">Riwayat Pertemuan & Presensi Kelas</h2>
               <table className="mt-2 w-full border-collapse text-[9px]">
+                <colgroup className="print-colgroup">
+                  {['4%', '9%', '15%', '15%', '6%', '5%', '5%', '5%', '5%', '31%'].map((width, index) => (
+                    <col key={index} style={{ width }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     {['No', 'Tanggal', 'Mapel', 'Guru', 'Jam', 'Hadir', 'Sakit', 'Izin', 'Alpa', 'Keterangan'].map(
                       (head) => (
-                        <th key={head} className="-normal text-[13px]">
+                        <th key={head} className="font-normal text-[13px]">
                           {head}
                         </th>
                       ),
@@ -637,13 +660,18 @@ export function WaliKelasView({ user }: { user: UserSession }) {
 
           {tab === 'nilai' ? (
             <>
-              <h2 className="-normal mt-4 text-[13px]">Rekap Nilai per Mata Pelajaran</h2>
+              <h2 className="print-doc-heading mt-4 text-[13px]">Rekap Nilai per Mata Pelajaran</h2>
               <table className="mt-2 w-full border-collapse text-[9px]">
+                <colgroup className="print-colgroup">
+                  {['4%', '16%', '18%', '8%', '7%', '8%', '7%', '11%', '11%', '10%'].map((width, index) => (
+                    <col key={index} style={{ width }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     {['No', 'Mata Pelajaran', 'Guru Pengampu', 'Penilaian', 'Dinilai', 'Rata-rata', 'Tuntas', 'Belum Tuntas', 'Remedial', 'Pengayaan'].map(
                       (head) => (
-                        <th key={head} className="-normal text-[13px]">
+                        <th key={head} className="font-normal text-[13px]">
                           {head}
                         </th>
                       ),
@@ -676,23 +704,28 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                 </tbody>
               </table>
 
-              <h2 className="-normal mt-4 text-[13px]">Rincian Nilai per Penilaian</h2>
+              <h2 className="print-doc-heading mt-4 text-[13px]">Rincian Nilai per Penilaian</h2>
               {rekap.assessments.length === 0 ? (
                 <p className="mt-2 text-[10px]">Belum ada penilaian pada filter ini.</p>
               ) : (
                 rekap.assessments.map((a) => (
                   <div key={a.id} className="mt-3 break-inside-avoid">
-                    <div className="-normal text-[11px]">
+                    <div className="text-[11px]">
                       <strong>{a.judul}</strong> — {a.mapel} · {a.namaGuru} · KKM {a.kkm} · Rata-rata{' '}
                       {a.rataRata} · Tuntas {a.tuntasCount}/{a.totalSiswa} · Remedial {a.remedialCount}{' '}
                       · Pengayaan {a.pengayaanCount}
                     </div>
                     <table className="mt-1 w-full border-collapse text-[9px]">
+                      <colgroup className="print-colgroup">
+                        {['4%', '8%', '22%', '6%', '7%', '8%', '11%', '14%', '20%'].map((width, index) => (
+                          <col key={index} style={{ width }} />
+                        ))}
+                      </colgroup>
                       <thead>
                         <tr>
                           {['No', 'NIS', 'Nama Siswa', 'Nilai', 'Remedial', 'Nilai Akhir', 'Status', 'Pengayaan', 'Catatan'].map(
                             (head) => (
-                              <th key={head} className="-normal text-[13px]">
+                              <th key={head} className="font-normal text-[13px]">
                                 {head}
                               </th>
                             ),
@@ -727,13 +760,18 @@ export function WaliKelasView({ user }: { user: UserSession }) {
 
           {tab === 'catatan' ? (
             <>
-              <h2 className="-normal mt-4 text-[13px]">Catatan Bimbingan Wali Kelas</h2>
+              <h2 className="print-doc-heading mt-4 text-[13px]">Catatan Bimbingan Wali Kelas</h2>
               <table className="mt-2 w-full border-collapse text-[9px]">
+                <colgroup className="print-colgroup">
+                  {['4%', '10%', '17%', '11%', '27%', '18%', '13%'].map((width, index) => (
+                    <col key={index} style={{ width }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     {['No', 'Tanggal', 'Siswa', 'Kategori', 'Catatan Bimbingan', 'Tindak Lanjut', 'Dicatat Oleh'].map(
                       (head) => (
-                        <th key={head} className="-normal text-[13px]">
+                        <th key={head} className="font-normal text-[13px]">
                           {head}
                         </th>
                       ),
@@ -756,7 +794,9 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                           {c.namaSiswa || 'Umum / Kelas'}
                         </td>
                         <td className="border border-black px-1.5 py-1">{c.kategori}</td>
-                        <td className="border border-black px-1.5 py-1">{c.catatan}</td>
+                        <td className="border border-black px-1.5 py-1">
+                          <RichDocContent value={c.catatan} className="doc-rich-table" fallback="-" />
+                        </td>
                         <td className="border border-black px-1.5 py-1">{c.tindakLanjut || '-'}</td>
                         <td className="border border-black px-1.5 py-1">{c.namaGuru}</td>
                       </tr>
@@ -1194,7 +1234,9 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                         <th
                           key={head}
                           scope="col"
-                          className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5"
+                          className={`border-b border-r border-[var(--border-subtle)] last:border-r-0 px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5 ${
+                            head === 'Aksi' ? 'w-[1%] text-center' : ''
+                          }`}
                         >
                           {head}
                         </th>
@@ -1441,7 +1483,9 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                         <th
                           key={head}
                           scope="col"
-                          className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5"
+                          className={`border-b border-r border-[var(--border-subtle)] last:border-r-0 px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5 ${
+                            head === 'Aksi' ? 'w-[1%] text-center' : ''
+                          }`}
                         >
                           {head}
                         </th>
@@ -1490,8 +1534,8 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                             {item.kategori}
                           </span>
                         </td>
-                        <td className="max-w-md whitespace-pre-line border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-2 sm:px-3">
-                          {item.catatan}
+                        <td className="max-w-md border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-2 sm:px-3">
+                          <RichDocContent value={item.catatan} className="doc-rich-table" fallback="-" />
                           <div className="mt-1 text-[10px] text-[var(--text-muted)]">
                             Oleh {item.namaGuru}
                           </div>
@@ -1499,47 +1543,49 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                         <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-2 sm:px-3">
                           {item.tindakLanjut || '-'}
                         </td>
-                        <td className="border-b border-[var(--border-subtle)] group-last:border-b-0 px-2 py-2 sm:px-3">
-                          {item.userId === user.id ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openEditCatatan(item)}
-                                aria-label={`Edit catatan ${item.namaSiswa || 'umum'} ${item.tanggal}`}
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 text-xs font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
-                              >
-                                <PencilSimple size={14} aria-hidden="true" />
-                                <span>Edit</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const yakin = await confirm({
-                                    title: 'Hapus catatan bimbingan?',
-                                    description: `Catatan tanggal ${formatTanggalIndo(item.tanggal)} akan dihapus.`,
-                                  });
-                                  if (yakin) delMut.mutate(item.id);
-                                }}
-                                aria-label={`Hapus catatan ${item.namaSiswa || 'umum'} ${item.tanggal}`}
-                                disabled={delMut.isPending}
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[var(--danger)]/40 px-2.5 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-bg)] disabled:opacity-50 cursor-pointer"
-                              >
-                                {delMut.isPending && delMut.variables === item.id ? (
-                                  <CircleNotch
-                                    size={14}
-                                    weight="bold"
-                                    className="animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                ) : (
-                                  <Trash size={14} aria-hidden="true" />
-                                )}
-                                <span>Hapus</span>
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-[var(--text-muted)]">-</span>
-                          )}
+                        <td className="w-[1%] border-b border-[var(--border-subtle)] group-last:border-b-0 px-2 py-2 text-center sm:px-3">
+                          <TableRowActions
+                            label={`Aksi catatan ${item.namaSiswa || 'umum'} ${item.tanggal}`}
+                            actions={[
+                              {
+                                label: 'Lihat',
+                                icon: <Eye size={15} aria-hidden="true" />,
+                                onSelect: () => setPreviewCatatan(item),
+                              },
+                              ...(item.userId === user.id
+                                ? [
+                                    {
+                                      label: 'Edit',
+                                      icon: <PencilSimple size={15} aria-hidden="true" />,
+                                      onSelect: () => openEditCatatan(item),
+                                    },
+                                    {
+                                      label: 'Hapus',
+                                      danger: true,
+                                      disabled: delMut.isPending,
+                                      icon:
+                                        delMut.isPending && delMut.variables === item.id ? (
+                                          <CircleNotch
+                                            size={15}
+                                            weight="bold"
+                                            className="animate-spin"
+                                            aria-hidden="true"
+                                          />
+                                        ) : (
+                                          <Trash size={15} aria-hidden="true" />
+                                        ),
+                                      onSelect: async () => {
+                                        const yakin = await confirm({
+                                          title: 'Hapus catatan bimbingan?',
+                                          description: `Catatan tanggal ${formatTanggalIndo(item.tanggal)} akan dihapus.`,
+                                        });
+                                        if (yakin) delMut.mutate(item.id);
+                                      },
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))
@@ -1568,19 +1614,16 @@ export function WaliKelasView({ user }: { user: UserSession }) {
           className="space-y-4"
         >
           {formErr ? (
-            <p role="alert" className="text-sm text-[var(--danger)]">
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
               {formErr}
             </p>
           ) : null}
 
-          <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <label
-              htmlFor="wali-catatan-tanggal"
-              className="block font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0"
-            >
-              Tanggal *
-            </label>
-            <div className="sm:flex-1">
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label htmlFor="wali-catatan-tanggal" className="form-label">
+                Tanggal *
+              </label>
               <DatePickerInput
                 id="wali-catatan-tanggal"
                 required
@@ -1588,18 +1631,32 @@ export function WaliKelasView({ user }: { user: UserSession }) {
                 onChange={(val) => setForm({ ...form, tanggal: val })}
               />
             </div>
+
+            <label className="form-field">
+              <span className="form-label">Kategori *</span>
+              <select
+                required
+                value={form.kategori}
+                onChange={(e) => setForm({ ...form, kategori: e.target.value })}
+                className="form-control"
+              >
+                {WALI_KELAS_KATEGORI_OPTIONS.map((kategori) => (
+                  <option key={kategori} value={kategori}>
+                    {kategori}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">
-              Siswa Binaan
-            </span>
+          <label className="form-field">
+            <span className="form-label">Siswa Binaan</span>
             <select
               value={form.siswaId ?? ''}
               onChange={(e) =>
                 setForm({ ...form, siswaId: e.target.value ? Number(e.target.value) : null })
               }
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+              className="form-control"
             >
               <option value="">Umum / Seluruh Kelas</option>
               {siswaList.map((s) => (
@@ -1610,74 +1667,95 @@ export function WaliKelasView({ user }: { user: UserSession }) {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">
-              Kategori *
-            </span>
-            <select
-              required
-              value={form.kategori}
-              onChange={(e) => setForm({ ...form, kategori: e.target.value })}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
-            >
-              {WALI_KELAS_KATEGORI_OPTIONS.map((kategori) => (
-                <option key={kategori} value={kategori}>
-                  {kategori}
-                </option>
-              ))}
-            </select>
-          </label>
+          <RichTextField
+            label="Catatan Bimbingan *"
+            required
+            rows={4}
+            placeholder="Uraian bimbingan, permasalahan, atau perkembangan siswa..."
+            value={form.catatan}
+            onChange={(val) => setForm({ ...form, catatan: val })}
+          />
 
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-start sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0 sm:pt-2">
-              Catatan Bimbingan *
-            </span>
-            <textarea
-              required
-              rows={4}
-              minLength={2}
-              maxLength={2000}
-              placeholder="Uraian bimbingan, permasalahan, atau perkembangan siswa..."
-              value={form.catatan}
-              onChange={(e) => setForm({ ...form, catatan: e.target.value })}
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 py-2 text-sm sm:flex-1"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-4">
-            <span className="font-semibold text-[var(--text-muted)] sm:w-44 sm:shrink-0">
-              Tindak Lanjut
-            </span>
+          <label className="form-field">
+            <span className="form-label">Tindak Lanjut</span>
             <input
               maxLength={255}
               placeholder="Opsional: langkah tindak lanjut"
               value={form.tindakLanjut}
               onChange={(e) => setForm({ ...form, tindakLanjut: e.target.value })}
-              className="w-full min-h-[44px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm sm:flex-1"
+              className="form-control"
             />
           </label>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => {
                 setModalOpen(false);
                 setFormErr('');
               }}
-              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[46px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer"
             >
               {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewCatatan !== null}
+        onClose={() => setPreviewCatatan(null)}
+        title={
+          previewCatatan?.namaSiswa
+            ? `Catatan Bimbingan — ${previewCatatan.namaSiswa}`
+            : 'Catatan Bimbingan Kelas'
+        }
+        subtitle={
+          previewCatatan
+            ? `Kelas ${activeKelas || '-'} · ${formatTanggalIndo(previewCatatan.tanggal)} · ${effectiveTahun} Semester ${effectiveSemester}`
+            : undefined
+        }
+        meta={
+          previewCatatan
+            ? [
+                { label: 'Tanggal', value: formatTanggalIndo(previewCatatan.tanggal) },
+                {
+                  label: 'Siswa',
+                  value: previewCatatan.namaSiswa
+                    ? `${previewCatatan.namaSiswa}${previewCatatan.nis ? ` (${previewCatatan.nis})` : ''}`
+                    : 'Umum / Kelas',
+                },
+                { label: 'Kategori', value: previewCatatan.kategori || '-' },
+                { label: 'Dicatat Oleh', value: previewCatatan.namaGuru || '-' },
+              ]
+            : []
+        }
+        sections={
+          previewCatatan
+            ? [
+                {
+                  fields: [
+                    { label: 'Catatan Bimbingan', value: previewCatatan.catatan, rich: true },
+                    { label: 'Tindak Lanjut', value: previewCatatan.tindakLanjut || '-' },
+                  ],
+                },
+              ]
+            : []
+        }
+        onEdit={
+          previewCatatan && previewCatatan.userId === user.id
+            ? () => openEditCatatan(previewCatatan)
+            : undefined
+        }
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Api;
+use App\Support\PeriodeAktif;
+use App\Support\RichText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,11 +16,18 @@ class LkpdController extends Controller
         $user = $request->user();
         $pg = Api::pagination($request);
 
+        $periode = PeriodeAktif::current();
         $baseQuery = DB::table('lkpd_guru')->where('user_id', $user->id);
+        $reqTahun = trim((string) $request->query('tahunPelajaran', ''));
+        $reqSemester = trim((string) $request->query('semester', ''));
+        $tahun = $reqTahun !== '' ? $reqTahun : $periode['tahun'];
+        $semester = $reqSemester !== '' ? PeriodeAktif::normalizeSemester($reqSemester) : $periode['semester'];
+        $baseQuery->where('tahun_pelajaran', $tahun)->where('semester', $semester);
+
         $total = (clone $baseQuery)->count();
 
         $rows = $baseQuery
-            ->select(['id', 'nama_guru', 'mapel', 'kelas', 'judul', 'jenis', 'tautan', 'deskripsi', 'data'])
+            ->select(['id', 'nama_guru', 'mapel', 'kelas', 'tahun_pelajaran', 'semester', 'judul', 'jenis', 'tautan', 'deskripsi', 'data'])
             ->orderByDesc('id')
             ->offset($pg['offset'])
             ->limit($pg['perPage'])
@@ -29,6 +38,8 @@ class LkpdController extends Controller
             'namaGuru' => (string) $row->nama_guru,
             'mapel' => (string) $row->mapel,
             'kelas' => (string) $row->kelas,
+            'tahunPelajaran' => (string) ($row->tahun_pelajaran ?? PeriodeAktif::DEFAULT_TAHUN),
+            'semester' => (string) ($row->semester ?? PeriodeAktif::DEFAULT_SEMESTER),
             'judul' => (string) $row->judul,
             'jenis' => (string) $row->jenis,
             'tautan' => (string) ($row->tautan ?? ''),
@@ -50,15 +61,23 @@ class LkpdController extends Controller
         $data = $this->validated($request);
         $user = $request->user();
 
+        $periode = PeriodeAktif::current();
+        $tahun = trim((string) ($data['tahunPelajaran'] ?? '')) ?: $periode['tahun'];
+        $semester = trim((string) ($data['semester'] ?? '')) !== ''
+            ? PeriodeAktif::normalizeSemester((string) $data['semester'])
+            : $periode['semester'];
+
         DB::table('lkpd_guru')->insert([
             'user_id' => $user->id,
             'nama_guru' => $user->nama,
             'mapel' => $user->mapel ?: '-',
             'kelas' => $data['kelas'],
+            'tahun_pelajaran' => $tahun,
+            'semester' => $semester,
             'judul' => $data['judul'],
             'jenis' => $data['jenis'],
             'tautan' => $data['tautan'] ?? '',
-            'deskripsi' => $data['deskripsi'] ?? '',
+            'deskripsi' => RichText::sanitize($data['deskripsi'] ?? '', 10000),
             'data' => $this->encodeData($data['data'] ?? null),
             'created_at' => now(),
         ]);
@@ -79,6 +98,12 @@ class LkpdController extends Controller
         $data = $this->validated($request);
         $user = $request->user();
 
+        $periode = PeriodeAktif::current();
+        $tahun = trim((string) ($data['tahunPelajaran'] ?? '')) ?: $periode['tahun'];
+        $semester = trim((string) ($data['semester'] ?? '')) !== ''
+            ? PeriodeAktif::normalizeSemester((string) $data['semester'])
+            : $periode['semester'];
+
         DB::table('lkpd_guru')
             ->where('id', $lkpdId)
             ->where('user_id', $user->id)
@@ -86,10 +111,12 @@ class LkpdController extends Controller
                 'nama_guru' => $user->nama,
                 'mapel' => $user->mapel ?: '-',
                 'kelas' => $data['kelas'],
+                'tahun_pelajaran' => $tahun,
+                'semester' => $semester,
                 'judul' => $data['judul'],
                 'jenis' => $data['jenis'],
                 'tautan' => $data['tautan'] ?? '',
-                'deskripsi' => $data['deskripsi'] ?? '',
+                'deskripsi' => RichText::sanitize($data['deskripsi'] ?? '', 10000),
                 'data' => $this->encodeData($data['data'] ?? null),
             ]);
 
@@ -129,6 +156,8 @@ class LkpdController extends Controller
     {
         return $request->validate([
             'kelas' => ['required', 'string'],
+            'tahunPelajaran' => ['nullable', 'string', 'max:30'],
+            'semester' => ['nullable', 'string', 'max:20'],
             'judul' => ['required', 'string', 'min:2'],
             'jenis' => ['required', 'string'],
             'tautan' => Api::httpUrlRules(),
@@ -156,7 +185,11 @@ class LkpdController extends Controller
         $result = [];
         foreach ($keys as $key) {
             $value = $source[$key] ?? '';
-            $result[$key] = is_string($value) ? mb_substr(trim($value), 0, 20000) : '';
+            if ($key === 'alokasi') {
+                $result[$key] = is_string($value) ? mb_substr(trim($value), 0, 200) : '';
+            } else {
+                $result[$key] = RichText::sanitize($value, 25000);
+            }
         }
 
         return $result;

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Api;
+use App\Support\PeriodeAktif;
+use App\Support\RichText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +22,14 @@ class DokumenController extends Controller
         $user = $request->user();
         $pg = Api::pagination($request);
 
+        $periode = PeriodeAktif::current();
         $baseQuery = DB::table($module['table'])->where('user_id', $user->id);
+        $reqTahun = trim((string) ($request->query('tahunPelajaran', '') ?: $request->query('tahun', '')));
+        $reqSemester = trim((string) $request->query('semester', ''));
+        $tahun = $reqTahun !== '' ? $reqTahun : $periode['tahun'];
+        $semNorm = $reqSemester !== '' ? PeriodeAktif::normalizeSemester($reqSemester) : $periode['semester'];
+        $baseQuery->where('tahun', $tahun)->whereIn('semester', [$semNorm, "Semester {$semNorm}"]);
+
         $total = (clone $baseQuery)->count();
 
         $rows = $baseQuery
@@ -66,7 +75,7 @@ class DokumenController extends Controller
             'semester' => $data['semester'],
             'tahun' => $data['tahun'],
             'tautan' => $data['tautan'] ?? '',
-            'keterangan' => $data['keterangan'] ?? '',
+            'keterangan' => RichText::sanitize($data['keterangan'] ?? '', 15000),
             'created_at' => now(),
         ]);
 
@@ -98,7 +107,7 @@ class DokumenController extends Controller
                 'semester' => $data['semester'],
                 'tahun' => $data['tahun'],
                 'tautan' => $data['tautan'] ?? '',
-                'keterangan' => $data['keterangan'] ?? '',
+                'keterangan' => RichText::sanitize($data['keterangan'] ?? '', 15000),
             ]);
 
         // MySQL mengembalikan 0 baris terdampak bila nilainya sama persis.

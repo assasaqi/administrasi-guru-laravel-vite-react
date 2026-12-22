@@ -8,10 +8,12 @@
   type LembagaKelasItem,
   type LembagaMapelItem,
   type PengaturanAplikasi,
+  type UserSession,
 } from '@madrasah/shared';
 import {
   CircleNotch,
   Copy,
+  Eye,
   FileXls,
   PencilSimple,
   Plus,
@@ -23,9 +25,13 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
 import { copyTsv, downloadCsv } from '../lib/csv';
+import { useLembagaProfil } from '../lib/useLembagaData';
 import { useConfirm } from './ConfirmDialog';
 import { DataTable } from './DataTable';
+import { DocPreviewModal } from './DocPreviewModal';
 import { ModalDialog } from './ModalDialog';
+import { DocIdentity } from './PelaksanaanShared';
+import { PrintKop, PrintSignature } from './PerangkatShared';
 import { TableRowActions } from './TableRowActions';
 
 export function LembagaPengaturanView() {
@@ -44,6 +50,7 @@ export function LembagaPengaturanView() {
     recaptchaSiteKey: '',
     recaptchaSecretKey: '',
   });
+  const [secretConfigured, setSecretConfigured] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
 
   useEffect(() => {
@@ -56,8 +63,9 @@ export function LembagaPengaturanView() {
       fiturMobile: p.fiturMobile,
       recaptchaAktif: p.recaptchaAktif,
       recaptchaSiteKey: p.recaptchaSiteKey,
-      recaptchaSecretKey: p.recaptchaSecretKey,
+      recaptchaSecretKey: '',
     });
+    setSecretConfigured(Boolean(p.recaptchaSecretConfigured));
   }, [pengaturanQuery.data?.pengaturan]);
 
   const saveMut = useMutation({
@@ -67,10 +75,20 @@ export function LembagaPengaturanView() {
       void qc.invalidateQueries({ queryKey: ['admin', 'pengaturan'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'lembaga', 'profil'] });
       void qc.invalidateQueries({ queryKey: ['lembaga', 'profil'] });
-      // Periode aktif memengaruhi daftar siswa, jadwal, dashboard, dan rekap wali kelas.
+      // Periode aktif memengaruhi seluruh data Perencanaan, Pelaksanaan, Penilaian, dan Wali Kelas.
       void qc.invalidateQueries({ queryKey: ['admin'] });
       void qc.invalidateQueries({ queryKey: ['siswa'] });
       void qc.invalidateQueries({ queryKey: ['jadwal'] });
+      void qc.invalidateQueries({ queryKey: ['jurnal'] });
+      void qc.invalidateQueries({ queryKey: ['presensi'] });
+      void qc.invalidateQueries({ queryKey: ['bahan-ajar'] });
+      void qc.invalidateQueries({ queryKey: ['lkpd'] });
+      void qc.invalidateQueries({ queryKey: ['perencanaan'] });
+      void qc.invalidateQueries({ queryKey: ['penilaian'] });
+      void qc.invalidateQueries({ queryKey: ['nilai'] });
+      void qc.invalidateQueries({ queryKey: ['program'] });
+      void qc.invalidateQueries({ queryKey: ['perangkat'] });
+      void qc.invalidateQueries({ queryKey: ['rpe'] });
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
       void qc.invalidateQueries({ queryKey: ['wali-kelas'] });
     },
@@ -235,14 +253,18 @@ export function LembagaPengaturanView() {
                   </label>
                   <label className="block space-y-1 text-xs">
                     <span className="font-semibold text-[var(--text-muted)]">
-                      Secret Key reCAPTCHA *
+                      Secret Key reCAPTCHA {secretConfigured ? '(tersimpan)' : '*'}
                     </span>
                     <input
-                      required
+                      required={!secretConfigured}
                       type="password"
                       value={form.recaptchaSecretKey}
                       onChange={(e) => setForm({ ...form, recaptchaSecretKey: e.target.value })}
-                      placeholder="Secret key dari Google reCAPTCHA"
+                      placeholder={
+                        secretConfigured
+                          ? 'Kosongkan jika tidak ingin mengubah secret key'
+                          : 'Secret key dari Google reCAPTCHA'
+                      }
                       autoComplete="new-password"
                       className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm"
                     />
@@ -267,9 +289,10 @@ export function LembagaPengaturanView() {
   );
 }
 
-export function LembagaMapelView() {
+export function LembagaMapelView({ user }: { user?: UserSession }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const { profil } = useLembagaProfil();
   const query = useQuery({
     queryKey: ['admin', 'lembaga', 'mapel'],
     queryFn: () => api.listLembagaMapel(),
@@ -279,6 +302,7 @@ export function LembagaMapelView() {
   const [copySuccess, setCopySuccess] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewMapel, setPreviewMapel] = useState<LembagaMapelItem | null>(null);
   const [form, setForm] = useState({
     kelompok: '',
     induk: '',
@@ -390,24 +414,32 @@ export function LembagaMapelView() {
         id: 'nomor',
         header: 'Nomor',
         enableSorting: false,
+        meta: { printWidth: '7%' },
         cell: ({ row }) => row.index + 1,
       },
-      { accessorKey: 'nama', header: 'Mata Pelajaran' },
-      { accessorKey: 'kelompok', header: 'Kelompok' },
-      { accessorKey: 'jurusan', header: 'Jurusan' },
+      { accessorKey: 'nama', header: 'Mata Pelajaran', meta: { printWidth: '36%' } },
+      { accessorKey: 'kelompok', header: 'Kelompok', meta: { printWidth: '20%' } },
+      { accessorKey: 'jurusan', header: 'Jurusan', meta: { printWidth: '20%' } },
       {
         accessorKey: 'jjm',
         header: 'JJM',
+        meta: { printWidth: '17%' },
         cell: ({ row }) => (row.original.jjm > 0 ? row.original.jjm : '-'),
       },
       {
         id: 'aksi',
         header: 'Aksi',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: ({ row }) => (
           <TableRowActions
             label={`Aksi mapel ${row.original.nama}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewMapel(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -434,39 +466,7 @@ export function LembagaMapelView() {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEdit(row.original)}
-              aria-label={`Edit mapel ${row.original.nama}`}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-[var(--primary)] px-2.5 text-xs font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
-            >
-              <PencilSimple size={13} aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus mata pelajaran?',
-                  description: `Mata pelajaran "${row.original.nama}" akan dihapus.`,
-                });
-                if (yakin) {
-                  delMut.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus mapel ${row.original.nama}`}
-              title="Hapus"
-              disabled={delMut.isPending}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -476,24 +476,24 @@ export function LembagaMapelView() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-4 max-sm:flex-col max-sm:items-center max-sm:text-center">
           <div>
             <h1 className="text-[13px] font-medium">Mata Pelajaran</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2 no-print">
+          <div className="action-row-scroll no-print max-sm:mx-auto">
             <button
               type="button"
               onClick={openAdd}
               className="btn-add inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[var(--success)] px-4 text-sm font-medium text-white hover:opacity-90 cursor-pointer"
             >
               <Plus size={16} weight="bold" aria-hidden="true" />
-              <span className="max-sm:sr-only">Tambah</span>
+              <span>Tambah</span>
             </button>
           </div>
         </div>
 
-        <label className="block max-w-sm space-y-1.5 text-xs no-print">
+        <label className="block max-w-sm space-y-1.5 text-xs no-print max-sm:mx-auto max-sm:text-center">
           <span className="font-semibold text-[var(--text-muted)]">Kurikulum</span>
           <select
             value={kurikulumFilter}
@@ -508,9 +508,26 @@ export function LembagaMapelView() {
           </select>
         </label>
 
+        <div className="print-only">
+          <PrintKop
+            profil={profil}
+            title="Data Mata Pelajaran"
+            subtitle={kurikulumFilter ? `Kurikulum ${kurikulumFilter}` : undefined}
+          />
+          <DocIdentity
+            rows={[
+              { label: 'Madrasah', value: profil?.namaMadrasah || '-' },
+              { label: 'Kurikulum', value: kurikulumFilter || 'Semua Kurikulum' },
+              { label: 'Jumlah Mapel', value: `${filteredItems.length} mata pelajaran` },
+              { label: 'Dicetak Oleh', value: user?.nama || '-' },
+            ]}
+          />
+        </div>
+
         <DataTable
           data={filteredItems}
           columns={cols}
+          hideHeaderOnPrint
           searchPlaceholder="Cari mapel atau kelompok..."
           emptyMessage="Belum ada mata pelajaran pada kurikulum ini. Klik + Tambah."
           pageSizeOptions={[10, 25, 50, 100]}
@@ -543,6 +560,7 @@ export function LembagaMapelView() {
             </div>
           }
         />
+        <PrintSignature profil={profil} user={user} signerLabel="Admin Madrasah" />
       </div>
 
       <ModalDialog
@@ -558,20 +576,51 @@ export function LembagaMapelView() {
           className="space-y-4"
         >
           {saveMut.error ? (
-            <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p>
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
           ) : null}
 
-          <div className="space-y-3.5">
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="mapel-kelompok" className="text-sm font-medium text-[var(--text)]">
-                Kelompok
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label htmlFor="mapel-nama" className="form-label">
+                Nama Mapel *
+              </label>
+              <input
+                id="mapel-nama"
+                required
+                placeholder="Nama mata pelajaran"
+                value={form.nama}
+                onChange={(e) => setForm({ ...form, nama: e.target.value })}
+                className="form-control"
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="mapel-kode" className="form-label">
+                Nama Singkat *
+              </label>
+              <input
+                id="mapel-kode"
+                required
+                maxLength={5}
+                placeholder="Maksimal 5 karakter"
+                value={form.kode}
+                onChange={(e) => setForm({ ...form, kode: e.target.value.toUpperCase() })}
+                className="form-control"
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="mapel-kelompok" className="form-label">
+                Kelompok *
               </label>
               <select
                 id="mapel-kelompok"
                 required
                 value={form.kelompok}
                 onChange={(e) => setForm({ ...form, kelompok: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 <option value="">-Pilih-</option>
                 {MAPEL_KELOMPOK_OPTIONS.map((k) => (
@@ -582,15 +631,15 @@ export function LembagaMapelView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="mapel-induk" className="text-sm font-medium text-[var(--text)]">
+            <div className="form-field">
+              <label htmlFor="mapel-induk" className="form-label">
                 Induk
               </label>
               <select
                 id="mapel-induk"
                 value={form.induk}
                 onChange={(e) => setForm({ ...form, induk: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 <option value="">Tanpa Induk</option>
                 {filteredItems
@@ -603,102 +652,88 @@ export function LembagaMapelView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-start sm:gap-4">
-              <label htmlFor="mapel-jurusan" className="pt-2.5 text-sm font-medium text-[var(--text)]">
+            <div className="form-field">
+              <label htmlFor="mapel-jurusan" className="form-label">
                 Jurusan
               </label>
-              <div>
-                <select
-                  id="mapel-jurusan"
-                  value={form.jurusan}
-                  onChange={(e) => setForm({ ...form, jurusan: e.target.value })}
-                  className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-                >
-                  <option value="">-Pilih-</option>
-                  <option value="UMUM">UMUM</option>
-                </select>
-              </div>
+              <select
+                id="mapel-jurusan"
+                value={form.jurusan}
+                onChange={(e) => setForm({ ...form, jurusan: e.target.value })}
+                className="form-control"
+              >
+                <option value="">-Pilih-</option>
+                <option value="UMUM">UMUM</option>
+              </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="mapel-nama" className="text-sm font-medium text-[var(--text)]">
-                Nama Mapel
-              </label>
-              <input
-                id="mapel-nama"
-                required
-                placeholder="Nama mapel"
-                value={form.nama}
-                onChange={(e) => setForm({ ...form, nama: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="mapel-kode" className="text-sm font-medium text-[var(--text)]">
-                Nama Singkat
-              </label>
-              <input
-                id="mapel-kode"
-                required
-                maxLength={5}
-                placeholder="Maksimal 5 karakter"
-                value={form.kode}
-                onChange={(e) => setForm({ ...form, kode: e.target.value.toUpperCase() })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-                <label htmlFor="mapel-pilihan" className="text-sm font-medium text-[var(--text)]">
-                  Mapel Pilihan
-                </label>
-                <input
-                  id="mapel-pilihan"
-                  type="checkbox"
-                  checked={form.mapelPilihan}
-                  onChange={(e) => setForm({ ...form, mapelPilihan: e.target.checked })}
-                  className="h-5 w-5 rounded border border-[var(--border-subtle)] accent-[var(--primary)] cursor-pointer"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="mapel-jjm" className="text-sm font-medium text-[var(--text)]">
-                Jumlah Jam
+            <div className="form-field">
+              <label htmlFor="mapel-jjm" className="form-label">
+                Jumlah Jam / Pekan
               </label>
               <input
                 id="mapel-jjm"
                 type="number"
                 min={0}
                 max={40}
-                placeholder="Jumlah Jam Perminggu Standar KMA"
+                placeholder="Standar KMA"
                 value={form.jjm}
                 onChange={(e) => setForm({ ...form, jjm: Number(e.target.value) })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               />
             </div>
           </div>
 
-          <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-[var(--border-subtle)] px-4 pt-3 sm:-mx-6 sm:px-6">
+          <label htmlFor="mapel-pilihan" className="inline-flex min-h-[44px] w-fit cursor-pointer items-center gap-2.5 text-sm font-medium text-[var(--text)]">
+            <input
+              id="mapel-pilihan"
+              type="checkbox"
+              checked={form.mapelPilihan}
+              onChange={(e) => setForm({ ...form, mapelPilihan: e.target.checked })}
+              className="h-5 w-5 rounded border border-[var(--border-subtle)] accent-[var(--primary)] cursor-pointer"
+            />
+            <span>Mapel Pilihan</span>
+          </label>
+
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[42px] rounded-xl border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[42px] rounded-xl bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
               {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewMapel !== null}
+        onClose={() => setPreviewMapel(null)}
+        title={previewMapel?.nama || 'Detail Mata Pelajaran'}
+        subtitle={previewMapel ? `${previewMapel.kurikulum || '-'} · ${previewMapel.kelompok || '-'}` : undefined}
+        meta={
+          previewMapel
+            ? [
+                { label: 'Kode Mapel', value: previewMapel.kode || '-' },
+                { label: 'Kelompok', value: previewMapel.kelompok || '-' },
+                { label: 'Jurusan', value: previewMapel.jurusan || 'UMUM' },
+                { label: 'JJM / Pekan', value: previewMapel.jjm > 0 ? `${previewMapel.jjm} JP` : '-' },
+                { label: 'Kurikulum', value: previewMapel.kurikulum || '-' },
+                { label: 'Jenis', value: previewMapel.mapelPilihan ? 'Mapel Pilihan' : 'Wajib' },
+              ]
+            : []
+        }
+        onEdit={previewMapel ? () => openEdit(previewMapel) : undefined}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }
@@ -706,9 +741,10 @@ export function LembagaMapelView() {
 const HURUF_PARALEL = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] as const;
 const ANGKA_PARALEL = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] as const;
 
-export function LembagaKelasView() {
+export function LembagaKelasView({ user }: { user?: UserSession }) {
   const qc = useQueryClient();
   const confirm = useConfirm();
+  const { profil } = useLembagaProfil();
   const query = useQuery({
     queryKey: ['admin', 'lembaga', 'kelas'],
     queryFn: () => api.listLembagaKelas(),
@@ -723,6 +759,7 @@ export function LembagaKelasView() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [previewKelas, setPreviewKelas] = useState<LembagaKelasItem | null>(null);
   const [form, setForm] = useState({
     tingkat: 'VII' as 'VII' | 'VIII' | 'IX',
     kurikulum: KURIKULUM_OPTIONS[0] as string,
@@ -878,34 +915,44 @@ export function LembagaKelasView() {
         id: 'no',
         header: 'No',
         enableSorting: false,
+        meta: { printWidth: '5%' },
         cell: ({ row }) => row.index + 1,
       },
       {
         accessorKey: 'nama',
         header: 'Nama Kelas',
+        meta: { printWidth: '18%' },
         cell: ({ row }) => row.original.namaAlias || row.original.nama,
       },
       {
         accessorKey: 'jumlahSiswa',
         header: 'Jumlah Siswa',
+        meta: { printWidth: '11%' },
       },
       {
         accessorKey: 'waliKelas',
         header: 'Wali Kelas',
+        meta: { printWidth: '19%' },
         cell: ({ row }) => row.original.waliKelas || '',
       },
-      { accessorKey: 'tingkat', header: 'Tingkat' },
-      { accessorKey: 'jurusan', header: 'Jurusan' },
-      { accessorKey: 'jenis', header: 'Jenis' },
-      { accessorKey: 'kurikulum', header: 'Kurikulum' },
+      { accessorKey: 'tingkat', header: 'Tingkat', meta: { printWidth: '9%' } },
+      { accessorKey: 'jurusan', header: 'Jurusan', meta: { printWidth: '11%' } },
+      { accessorKey: 'jenis', header: 'Jenis', meta: { printWidth: '10%' } },
+      { accessorKey: 'kurikulum', header: 'Kurikulum', meta: { printWidth: '17%' } },
       {
         id: 'aksi',
         header: 'Aksi',
         enableSorting: false,
+        meta: { printHidden: true },
         cell: ({ row }) => (
           <TableRowActions
             label={`Aksi kelas ${row.original.nama}`}
             actions={[
+              {
+                label: 'Lihat',
+                icon: <Eye size={15} aria-hidden="true" />,
+                onSelect: () => setPreviewKelas(row.original),
+              },
               {
                 label: 'Edit',
                 icon: <PencilSimple size={15} aria-hidden="true" />,
@@ -932,39 +979,7 @@ export function LembagaKelasView() {
                 },
               },
             ]}
-          >
-            <button
-              type="button"
-              onClick={() => openEdit(row.original)}
-              aria-label={`Edit kelas ${row.original.nama}`}
-              title="Edit kelas"
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-[var(--success)] px-2.5 text-xs font-medium text-white hover:opacity-90 cursor-pointer"
-            >
-              <PencilSimple size={13} aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const yakin = await confirm({
-                  title: 'Hapus kelas?',
-                  description: `Kelas "${row.original.nama}" akan dihapus dari daftar kelas.`,
-                });
-                if (yakin) {
-                  delMut.mutate(row.original.id);
-                }
-              }}
-              aria-label={`Hapus kelas ${row.original.nama}`}
-              disabled={delMut.isPending}
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--danger)]/40 text-[var(--danger)] hover:bg-[var(--danger-bg)] cursor-pointer"
-            >
-              {delMut.isPending && delMut.variables === row.original.id ? (
-                <CircleNotch size={14} weight="bold" className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Trash size={14} aria-hidden="true" />
-              )}
-            </button>
-          </TableRowActions>
+          />
         ),
       },
     ],
@@ -977,19 +992,19 @@ export function LembagaKelasView() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-4 max-sm:flex-col max-sm:items-center max-sm:text-center">
           <div>
             <h1 className="text-[13px] font-medium">Data Kelas</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2 no-print">
+          <div className="action-row-scroll no-print max-sm:mx-auto">
             <button
               type="button"
               onClick={openAdd}
               className="btn-add inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
               <Plus size={16} weight="bold" aria-hidden="true" />
-              <span className="max-sm:sr-only">Tambah</span>
+              <span>Tambah</span>
             </button>
             <button
               type="button"
@@ -997,12 +1012,12 @@ export function LembagaKelasView() {
               className="btn-add inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[var(--success)] px-4 text-sm font-medium text-white hover:opacity-90 cursor-pointer"
             >
               <Plus size={16} weight="bold" aria-hidden="true" />
-              <span className="max-sm:sr-only">Tambah Sekaligus</span>
+              <span>Tambah Sekaligus</span>
             </button>
           </div>
         </div>
 
-        <label className="block max-w-sm space-y-1.5 text-xs no-print">
+        <label className="block max-w-sm space-y-1.5 text-xs no-print max-sm:mx-auto max-sm:text-center">
           <span className="font-semibold text-[var(--text-muted)]">Tingkat</span>
           <select
             value={tingkatFilter}
@@ -1016,9 +1031,26 @@ export function LembagaKelasView() {
           </select>
         </label>
 
+        <div className="print-only">
+          <PrintKop
+            profil={profil}
+            title="Data Kelas"
+            subtitle={tingkatFilter ? `Tingkat ${tingkatFilter}` : undefined}
+          />
+          <DocIdentity
+            rows={[
+              { label: 'Madrasah', value: profil?.namaMadrasah || '-' },
+              { label: 'Tingkat', value: tingkatFilter || 'Semua Tingkat' },
+              { label: 'Jumlah Kelas', value: `${filteredItems.length} kelas` },
+              { label: 'Dicetak Oleh', value: user?.nama || '-' },
+            ]}
+          />
+        </div>
+
         <DataTable
           data={filteredItems}
           columns={cols}
+          hideHeaderOnPrint
           searchPlaceholder="Cari kelas atau wali kelas..."
           emptyMessage="Belum ada data kelas tersimpan."
           pageSizeOptions={[10, 25, 50, 100]}
@@ -1051,6 +1083,7 @@ export function LembagaKelasView() {
             </div>
           }
         />
+        <PrintSignature profil={profil} user={user} signerLabel="Admin Madrasah" />
       </div>
 
       {/* Modal Tambah / Edit Kelas */}
@@ -1067,13 +1100,15 @@ export function LembagaKelasView() {
           className="space-y-4"
         >
           {saveMut.error ? (
-            <p className="text-sm text-[var(--danger)]">{saveMut.error.message}</p>
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {saveMut.error.message}
+            </p>
           ) : null}
 
-          <div className="space-y-3.5">
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="kelas-tingkat" className="text-sm font-medium text-[var(--text)]">
-                Tingkat/Kelas
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label htmlFor="kelas-tingkat" className="form-label">
+                Tingkat / Kelas *
               </label>
               <select
                 id="kelas-tingkat"
@@ -1082,7 +1117,7 @@ export function LembagaKelasView() {
                 onChange={(e) =>
                   setForm({ ...form, tingkat: e.target.value as 'VII' | 'VIII' | 'IX' })
                 }
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 <option value="VII">VII</option>
                 <option value="VIII">VIII</option>
@@ -1090,16 +1125,16 @@ export function LembagaKelasView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="kelas-kurikulum" className="text-sm font-medium text-[var(--text)]">
-                Kurikulum
+            <div className="form-field">
+              <label htmlFor="kelas-kurikulum" className="form-label">
+                Kurikulum *
               </label>
               <select
                 id="kelas-kurikulum"
                 required
                 value={form.kurikulum}
                 onChange={(e) => setForm({ ...form, kurikulum: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 {KURIKULUM_OPTIONS.map((k) => (
                   <option key={k} value={k}>
@@ -1109,8 +1144,8 @@ export function LembagaKelasView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="kelas-jenis-nama" className="text-sm font-medium text-[var(--text)]">
+            <div className="form-field">
+              <label htmlFor="kelas-jenis-nama" className="form-label">
                 Jenis Nama Kelas
               </label>
               <select
@@ -1123,7 +1158,7 @@ export function LembagaKelasView() {
                     paralel: '',
                   })
                 }
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 {JENIS_NAMA_KELAS_OPTIONS.map((j) => (
                   <option key={j} value={j}>
@@ -1133,50 +1168,47 @@ export function LembagaKelasView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-start sm:gap-4">
-              <label htmlFor="kelas-paralel" className="pt-2.5 text-sm font-medium text-[var(--text)]">
-                Nama kelas
+            <div className="form-field">
+              <label htmlFor="kelas-paralel" className="form-label">
+                Nama Kelas
               </label>
-              <div>
-                <select
-                  id="kelas-paralel"
-                  value={form.paralel}
-                  onChange={(e) => setForm({ ...form, paralel: e.target.value })}
-                  className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-                >
-                  <option value="">-Pilih-</option>
-                  {paralelOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {form.tingkat}-{opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <select
+                id="kelas-paralel"
+                value={form.paralel}
+                onChange={(e) => setForm({ ...form, paralel: e.target.value })}
+                className="form-control"
+              >
+                <option value="">-Pilih-</option>
+                {paralelOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {form.tingkat}-{opt}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-start sm:gap-4">
-              <label htmlFor="kelas-alias" className="pt-2.5 text-sm font-medium text-[var(--text)]">
+            <div className="form-field">
+              <label htmlFor="kelas-alias" className="form-label">
                 Nama Alias
               </label>
-              <div>
-                <input
-                  id="kelas-alias"
-                  value={form.namaAlias}
-                  onChange={(e) => setForm({ ...form, namaAlias: e.target.value })}
-                  className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-                />
-              </div>
+              <input
+                id="kelas-alias"
+                placeholder="Opsional"
+                value={form.namaAlias}
+                onChange={(e) => setForm({ ...form, namaAlias: e.target.value })}
+                className="form-control"
+              />
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="kelas-wali" className="text-sm font-medium text-[var(--text)]">
-                Nama Walikelas
+            <div className="form-field">
+              <label htmlFor="kelas-wali" className="form-label">
+                Nama Wali Kelas
               </label>
               <select
                 id="kelas-wali"
                 value={form.waliKelas}
                 onChange={(e) => setForm({ ...form, waliKelas: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 <option value="">-Pilih-</option>
                 {teacherOptions.map((nama) => (
@@ -1188,18 +1220,18 @@ export function LembagaKelasView() {
             </div>
           </div>
 
-          <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-[var(--border-subtle)] px-4 pt-3 sm:-mx-6 sm:px-6">
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-[42px] rounded-xl border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saveMut.isPending}
-              className="min-h-[42px] rounded-xl bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
               {saveMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
@@ -1211,7 +1243,7 @@ export function LembagaKelasView() {
       <ModalDialog
         open={bulkModalOpen}
         onClose={() => setBulkModalOpen(false)}
-        title="Tambah Kelas"
+        title="Tambah Kelas Sekaligus"
       >
         <form
           onSubmit={(e: FormEvent) => {
@@ -1221,13 +1253,15 @@ export function LembagaKelasView() {
           className="space-y-4"
         >
           {bulkMut.error ? (
-            <p className="text-sm text-[var(--danger)]">{bulkMut.error.message}</p>
+            <p role="alert" className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+              {bulkMut.error.message}
+            </p>
           ) : null}
 
-          <div className="space-y-3.5">
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="bulk-tingkat" className="text-sm font-medium text-[var(--text)]">
-                Tingkat/Kelas
+          <div className="form-grid-2">
+            <div className="form-field">
+              <label htmlFor="bulk-tingkat" className="form-label">
+                Tingkat / Kelas *
               </label>
               <select
                 id="bulk-tingkat"
@@ -1236,7 +1270,7 @@ export function LembagaKelasView() {
                 onChange={(e) =>
                   setBulkForm({ ...bulkForm, tingkat: e.target.value as 'VII' | 'VIII' | 'IX' })
                 }
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 <option value="VII">VII</option>
                 <option value="VIII">VIII</option>
@@ -1244,16 +1278,16 @@ export function LembagaKelasView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="bulk-kurikulum" className="text-sm font-medium text-[var(--text)]">
-                Kurikulum
+            <div className="form-field">
+              <label htmlFor="bulk-kurikulum" className="form-label">
+                Kurikulum *
               </label>
               <select
                 id="bulk-kurikulum"
                 required
                 value={bulkForm.kurikulum}
                 onChange={(e) => setBulkForm({ ...bulkForm, kurikulum: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 {KURIKULUM_OPTIONS.map((k) => (
                   <option key={k} value={k}>
@@ -1263,8 +1297,8 @@ export function LembagaKelasView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="bulk-jenis-nama" className="text-sm font-medium text-[var(--text)]">
+            <div className="form-field">
+              <label htmlFor="bulk-jenis-nama" className="form-label">
                 Jenis Nama Kelas
               </label>
               <select
@@ -1278,7 +1312,7 @@ export function LembagaKelasView() {
                     mulaiDari: nextJenis === 'Angka' ? '1' : 'A',
                   });
                 }}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 {JENIS_NAMA_KELAS_OPTIONS.map((j) => (
                   <option key={j} value={j}>
@@ -1288,15 +1322,15 @@ export function LembagaKelasView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="bulk-mulai" className="text-sm font-medium text-[var(--text)]">
-                Mulai dari
+            <div className="form-field">
+              <label htmlFor="bulk-mulai" className="form-label">
+                Mulai Dari
               </label>
               <select
                 id="bulk-mulai"
                 value={bulkForm.mulaiDari}
                 onChange={(e) => setBulkForm({ ...bulkForm, mulaiDari: e.target.value })}
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
+                className="form-control"
               >
                 {bulkMulaiOptions.map((opt) => (
                   <option key={opt} value={opt}>
@@ -1305,44 +1339,69 @@ export function LembagaKelasView() {
                 ))}
               </select>
             </div>
-
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-4">
-              <label htmlFor="bulk-jumlah" className="text-sm font-medium text-[var(--text)]">
-                Jumlah Kelas
-              </label>
-              <input
-                id="bulk-jumlah"
-                type="number"
-                min={1}
-                max={15}
-                required
-                value={bulkForm.jumlahKelas}
-                onChange={(e) =>
-                  setBulkForm({ ...bulkForm, jumlahKelas: Number(e.target.value) })
-                }
-                className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-sm"
-              />
-            </div>
           </div>
 
-          <div className="-mx-4 flex flex-wrap justify-end gap-2 border-t border-[var(--border-subtle)] px-4 pt-3 sm:-mx-6 sm:px-6">
+          <div className="form-field">
+            <label htmlFor="bulk-jumlah" className="form-label">
+              Jumlah Kelas *
+            </label>
+            <input
+              id="bulk-jumlah"
+              type="number"
+              min={1}
+              max={15}
+              required
+              value={bulkForm.jumlahKelas}
+              onChange={(e) =>
+                setBulkForm({ ...bulkForm, jumlahKelas: Number(e.target.value) })
+              }
+              className="form-control"
+            />
+          </div>
+
+          <div className="form-actions">
             <button
               type="button"
               onClick={() => setBulkModalOpen(false)}
-              className="min-h-[42px] rounded-xl border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={bulkMut.isPending}
-              className="min-h-[42px] rounded-xl bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
+              className="min-h-[44px] rounded-[20px] bg-[var(--primary)] px-5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] cursor-pointer"
             >
               {bulkMut.isPending ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <DocPreviewModal
+        open={previewKelas !== null}
+        onClose={() => setPreviewKelas(null)}
+        title={previewKelas ? `Kelas ${previewKelas.namaAlias || previewKelas.nama}` : 'Detail Kelas'}
+        subtitle={
+          previewKelas
+            ? `Tingkat ${previewKelas.tingkat} · ${previewKelas.kurikulum || '-'}`
+            : undefined
+        }
+        meta={
+          previewKelas
+            ? [
+                { label: 'Nama Kelas', value: previewKelas.namaAlias || previewKelas.nama },
+                { label: 'Tingkat', value: previewKelas.tingkat },
+                { label: 'Wali Kelas', value: previewKelas.waliKelas || '-' },
+                { label: 'Jumlah Siswa', value: `${previewKelas.jumlahSiswa} siswa` },
+                { label: 'Jurusan', value: previewKelas.jurusan || 'UMUM' },
+                { label: 'Jenis / Kurikulum', value: `${previewKelas.jenis || '-'} · ${previewKelas.kurikulum || '-'}` },
+              ]
+            : []
+        }
+        onEdit={previewKelas ? () => openEdit(previewKelas) : undefined}
+        onPrint={() => window.print()}
+      />
     </div>
   );
 }
