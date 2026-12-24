@@ -291,7 +291,13 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
     () => [
       { accessorKey: 'tanggal', header: 'Tanggal' },
       { accessorKey: 'kelas', header: 'Kelas' },
-      { accessorKey: 'jamKe', header: 'Jam' },
+      {
+        accessorKey: 'jamKe',
+        header: 'Jam',
+        cell: ({ row }) => (
+          <span className="inline-block min-w-[8rem] whitespace-nowrap">{row.original.jamKe}</span>
+        ),
+      },
       {
         id: 'hadir',
         header: 'Hadir',

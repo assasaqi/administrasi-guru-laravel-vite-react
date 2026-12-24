@@ -221,11 +221,11 @@ function BerandaView({ user }: { user: UserSession }) {
           <table className="text-left text-[10px] sm:text-xs">
             <thead className="bg-[var(--surface-muted)] text-[13px] font-normal uppercase text-[var(--text-muted)] sm:text-xs">
               <tr>
-                <th scope="col" className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">Tanggal</th>
-                <th scope="col" className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">Kelas</th>
-                <th scope="col" className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">Jam</th>
-                <th scope="col" className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">Materi / TP</th>
-                <th scope="col" className="border-b border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">Status</th>
+                <th scope="col" className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5">Tanggal</th>
+                <th scope="col" className="border-b border-r border-[var(--border-subtle)] px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5">Kelas</th>
+                <th scope="col" className="min-w-[8.5rem] border-b border-r border-[var(--border-subtle)] px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5">Jam</th>
+                <th scope="col" className="min-w-[14rem] border-b border-r border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">Materi / TP</th>
+                <th scope="col" className="min-w-[9rem] border-b border-[var(--border-subtle)] px-2 py-1.5 sm:px-3 sm:py-2.5">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -239,12 +239,12 @@ function BerandaView({ user }: { user: UserSession }) {
                 recent.map((r) => (
                   <tr key={r.id} className="group transition-colors hover:bg-[var(--surface-muted)]/70">
                     <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5">{r.tanggal}</td>
-                    <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.kelas}</td>
-                    <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.jamKe}</td>
-                    <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">
+                    <td className="border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5">{r.kelas}</td>
+                    <td className="min-w-[8.5rem] border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 whitespace-nowrap sm:px-3 sm:py-2.5">{r.jamKe}</td>
+                    <td className="min-w-[14rem] border-b border-r border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">
                       <RichDocContent value={r.tujuanPembelajaran} className="doc-rich-table" fallback="-" />
                     </td>
-                    <td className="border-b border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.statusKeterlaksanaan}</td>
+                    <td className="min-w-[9rem] border-b border-[var(--border-subtle)] group-last:border-b-0 px-2 py-1.5 sm:px-3 sm:py-2.5">{r.statusKeterlaksanaan}</td>
                   </tr>
                 ))
               )}
@@ -289,7 +289,13 @@ function JadwalGuruView({ user }: { user: UserSession }) {
   const cols = useMemo<ColumnDef<JadwalItem, unknown>[]>(
     () => [
       { accessorKey: 'hari', header: 'Hari' },
-      { accessorKey: 'jamKe', header: 'Jam Ke-' },
+      {
+        accessorKey: 'jamKe',
+        header: 'Jam Ke-',
+        cell: ({ row }) => (
+          <span className="inline-block min-w-[8rem] whitespace-nowrap">{row.original.jamKe}</span>
+        ),
+      },
       { accessorKey: 'kelas', header: 'Kelas' },
       { accessorKey: 'mapel', header: 'Mata Pelajaran' },
       {
@@ -589,7 +595,13 @@ function JurnalView({ user }: { user: UserSession }) {
     () => [
       { accessorKey: 'tanggal', header: 'Tanggal' },
       { accessorKey: 'kelas', header: 'Kelas' },
-      { accessorKey: 'jamKe', header: 'Jam' },
+      {
+        accessorKey: 'jamKe',
+        header: 'Jam',
+        cell: ({ row }) => (
+          <span className="inline-block min-w-[8rem] whitespace-nowrap">{row.original.jamKe}</span>
+        ),
+      },
       {
         accessorKey: 'tujuanPembelajaran',
         header: 'Materi / TP',
