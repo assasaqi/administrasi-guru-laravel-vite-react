@@ -1,5 +1,6 @@
 import {
   ArrowsLeftRight,
+  Archive,
   BookOpen,
   Buildings,
   Calendar,
@@ -100,6 +101,7 @@ const VALID_ADMIN_TABS = new Set<AdminTab>([
   'lembaga_mapel',
   'lembaga_kelas',
   'pengaturan',
+  'backup',
 ]);
 
 function parseAdminTab(raw: unknown): AdminTab {
@@ -287,6 +289,14 @@ const ADMIN_AKUN_ITEM: AdminNavItem = {
   iconTone: 'bg-violet-100 text-violet-700',
 };
 
+const ADMIN_BACKUP_ITEM: AdminNavItem = {
+  tab: 'backup',
+  label: 'Backup dan Restore',
+  shortLabel: 'Backup',
+  icon: Archive,
+  iconTone: 'bg-cyan-100 text-cyan-700',
+};
+
 const ADMIN_GURU_ITEMS: AdminNavItem[] = [
   {
     tab: 'guru',
@@ -405,6 +415,7 @@ const ADMIN_TAB_TITLES: Record<AdminTab, string> = {
   lembaga_mapel: 'Mata Pelajaran',
   lembaga_kelas: 'Data Kelas',
   pengaturan: 'Pengaturan',
+  backup: 'Backup dan Restore',
 };
 
 function useMediaQuery(query: string): boolean {
@@ -709,6 +720,7 @@ function SidebarContent({
               </div>
             ) : null}
             {adminNavItem(ADMIN_AKUN_ITEM)}
+            {adminNavItem(ADMIN_BACKUP_ITEM)}
           </div>
         </>
       ) : (
@@ -879,6 +891,7 @@ function MobileGridMenu({
       ...ADMIN_GURU_ITEMS,
       ...ADMIN_MURID_ITEMS,
       ADMIN_AKUN_ITEM,
+      ADMIN_BACKUP_ITEM,
     ];
     return (
       <nav aria-label="Menu utama" className="grid grid-cols-4 gap-1.5 min-[360px]:gap-2">

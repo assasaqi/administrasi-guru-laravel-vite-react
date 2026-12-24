@@ -17,7 +17,7 @@ import { DocPreviewModal } from './DocPreviewModal';
 import { RichDocContent, RichTextField } from './DocRichEditor';
 import { ModalDialog } from './ModalDialog';
 import { DocIdentity } from './PelaksanaanShared';
-import { PrintKop, PrintSignature } from './PerangkatShared';
+import { faseDariKelas, PrintKop, PrintSignature } from './PerangkatShared';
 import { TableRowActions } from './TableRowActions';
 
 type ProgramJenis = 'prota' | 'prosem';
@@ -374,6 +374,13 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
             )}
           </select>
 
+          <span
+            title="Fase Kurikulum Merdeka sesuai kelas terpilih"
+            className="inline-flex min-h-[34px] items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--text)]"
+          >
+            Fase {faseDariKelas(kelas)}
+          </span>
+
           {mapelInfo && mapelInfo.jjm > 0 ? (
             <span className="rounded-full bg-[var(--nav-active-bg)] px-3 py-1 text-[11px] font-semibold text-[var(--nav-active-text)]">
               JJM {mapelInfo.jjm} JP/pekan
@@ -421,49 +428,6 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
           title={`${programTitle}${isProsem ? ` Semester ${semester}` : ''}`}
           subtitle={`Tahun Pelajaran ${tahun}`}
         />
-
-        <div className="no-print mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Madrasah
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{profil?.namaMadrasah || '-'}</dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Guru
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{user.nama}</dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Mata Pelajaran
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{mapel || '-'}</dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Kelas
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{kelas || '-'}</dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Tahun Pelajaran
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{tahun}</dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Fase / Semester
-              </dt>
-              <dd className="font-medium text-[var(--text)]">
-                Fase D{isProsem ? ` — ${semester}` : ''}
-              </dd>
-            </div>
-          </dl>
-        </div>
 
         <div className="print-only">
           <DocIdentity
@@ -1167,18 +1131,6 @@ export function ProgramView({ jenis, user }: { jenis: ProgramJenis; user: UserSe
         onClose={() => setPreviewItem(null)}
         title={isProsem ? 'Pratinjau Program Semester' : 'Pratinjau Program Tahunan'}
         subtitle={`${mapel || '-'} · Kelas ${kelas || '-'} · ${tahun}${isProsem ? ` · Semester ${semester}` : ''}`}
-        meta={
-          previewItem
-            ? [
-                { label: 'Elemen', value: previewItem.elemen || '-' },
-                { label: 'Materi Pokok', value: previewItem.materiPokok || '-' },
-                { label: 'Alokasi Waktu', value: `${previewItem.alokasiJp} JP` },
-                ...(!isProsem
-                  ? [{ label: 'Semester', value: previewItem.semesterItem || '-' }]
-                  : []),
-              ]
-            : []
-        }
         sections={
           previewItem
             ? [

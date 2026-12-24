@@ -16,7 +16,7 @@ class DaftarGuruController extends Controller
 {
     public function index(): JsonResponse
     {
-        $guruRows = DB::table('data_guru')->orderBy('nama')->orderByDesc('id')->get();
+        $guruRows = DB::table('data_guru')->orderBy('nama')->orderBy('id')->get();
         $classRows = DB::table('lembaga_kelas')->select(['nama', 'nama_alias', 'wali_kelas'])->get();
 
         $waliMap = [];

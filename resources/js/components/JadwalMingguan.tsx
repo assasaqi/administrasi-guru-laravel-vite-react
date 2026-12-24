@@ -6,7 +6,7 @@ import {
   type JadwalItem,
 } from '@madrasah/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { api } from '../lib/api';
 
 const JAM_SLOTS = Array.from({ length: TOTAL_JAM_PELAJARAN }, (_, idx) => idx + 1);
@@ -41,11 +41,10 @@ function guruChipColor(guruNama: string): string {
 
 interface JadwalMingguanProps {
   items: JadwalItem[];
+  kelasFilter?: string;
 }
 
-export function JadwalMingguan({ items }: JadwalMingguanProps) {
-  const [kelasFilter, setKelasFilter] = useState('');
-
+export function JadwalMingguan({ items, kelasFilter = '' }: JadwalMingguanProps) {
   const jamQuery = useQuery({ queryKey: ['jam-belajar'], queryFn: () => api.listJamBelajar() });
   const jamByHari = useMemo(() => {
     const map = new Map<string, { jamMasuk: string; jamPulang: string }>();
@@ -84,23 +83,6 @@ export function JadwalMingguan({ items }: JadwalMingguanProps) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {kelasOptions.length > 1 ? (
-          <select
-            aria-label="Filter kelas"
-            value={activeKelas}
-            onChange={(e) => setKelasFilter(e.target.value)}
-            className="min-h-[40px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-[11px] font-semibold text-[var(--text)] sm:text-xs"
-          >
-            {kelasOptions.map((kelas) => (
-              <option key={kelas} value={kelas}>
-                {kelas}
-              </option>
-            ))}
-          </select>
-        ) : null}
-      </div>
-
       {filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed border-[var(--border-subtle)] px-4 py-8 text-center text-xs text-[var(--text-muted)]">
           Belum ada jadwal mengajar tersimpan.

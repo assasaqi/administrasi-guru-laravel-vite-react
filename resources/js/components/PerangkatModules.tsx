@@ -17,11 +17,12 @@ import {
   PencilSimple,
   Plus,
   Printer,
-  Sparkle,
   Trash,
   WarningCircle,
 } from '@phosphor-icons/react';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { api } from '../lib/api';
 import {
   extractPlainText,
   hasDocContent,
@@ -176,12 +177,14 @@ function SaveState({
   base,
   dirty,
   onReset,
+  extraError,
 }: {
   base: PerangkatBase;
   dirty?: boolean;
   onReset?: () => void;
+  extraError?: string;
 }) {
-  const error = base.saveMut.error ?? base.delMut.error;
+  const errMessage = extraError || (base.saveMut.error ?? base.delMut.error)?.message;
 
   return (
     <div className="no-print flex flex-wrap items-center gap-2 text-[11px]">
@@ -205,15 +208,13 @@ function SaveState({
           <CircleNotch size={13} weight="bold" className="animate-spin" aria-hidden="true" />
           Menyimpan...
         </span>
-      ) : !dirty && base.saveMut.data?.message ? (
+      ) : !dirty && !errMessage && base.saveMut.data?.message ? (
         <span className="inline-flex items-center gap-1 font-medium text-[var(--success)]">
           <CheckCircle size={13} weight="bold" aria-hidden="true" />
           {base.saveMut.data.message}
         </span>
       ) : null}
-      {error ? (
-        <span className="font-medium text-[var(--danger)]">{error.message}</span>
-      ) : null}
+      {errMessage ? <span className="font-medium text-[var(--danger)]">{errMessage}</span> : null}
     </div>
   );
 }
@@ -265,6 +266,7 @@ function AtpRowForm({
   onClose: () => void;
   onSubmit: (item: AtpItem) => Promise<void>;
 }) {
+  const confirm = useConfirm();
   const [item, setItem] = useState<AtpItem>(EMPTY_ATP_ITEM);
   const [formErr, setFormErr] = useState('');
 
@@ -274,6 +276,29 @@ function AtpRowForm({
       setFormErr('');
     }
   }, [row]);
+
+  const isDirty = useMemo(() => {
+    if (!row) return false;
+    return (
+      item.elemen !== row.item.elemen ||
+      item.capaianPembelajaran !== row.item.capaianPembelajaran ||
+      item.tujuanPembelajaran !== row.item.tujuanPembelajaran ||
+      item.alokasiJp !== row.item.alokasiJp ||
+      item.keterangan !== row.item.keterangan
+    );
+  }, [row, item]);
+
+  const handleCancel = async () => {
+    if (isDirty) {
+      const yakin = await confirm({
+        title: 'Buang perubahan?',
+        description: 'Perubahan pada baris CP & ATP belum disimpan dan akan hilang.',
+        confirmLabel: 'Ya, Tutup',
+      });
+      if (!yakin) return;
+    }
+    onClose();
+  };
 
   const set = <K extends keyof AtpItem>(key: K, value: AtpItem[K]) =>
     setItem((prev) => ({ ...prev, [key]: value }));
@@ -358,25 +383,13 @@ function AtpRowForm({
         />
 
         <div className="form-field">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              id="atp-lbl-cp"
-              onClick={cpBind.focus}
-              className="form-label cursor-pointer"
-            >
-              Capaian Pembelajaran
-            </span>
-            {hasDocContent(item.capaianPembelajaran) ? (
-              <button
-                type="button"
-                onClick={() => rich.tidyField('capaianPembelajaran')}
-                className="inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-              >
-                <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                <span>Rapikan</span>
-              </button>
-            ) : null}
-          </div>
+          <span
+            id="atp-lbl-cp"
+            onClick={cpBind.focus}
+            className="form-label cursor-pointer"
+          >
+            Capaian Pembelajaran
+          </span>
           <DocRichField
             id="atp-capaianPembelajaran"
             labelId="atp-lbl-cp"
@@ -391,25 +404,13 @@ function AtpRowForm({
         </div>
 
         <div className="form-field">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              id="atp-lbl-tp"
-              onClick={tpBind.focus}
-              className="form-label cursor-pointer"
-            >
-              Tujuan Pembelajaran *
-            </span>
-            {hasDocContent(item.tujuanPembelajaran) ? (
-              <button
-                type="button"
-                onClick={() => rich.tidyField('tujuanPembelajaran')}
-                className="inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-              >
-                <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                <span>Rapikan</span>
-              </button>
-            ) : null}
-          </div>
+          <span
+            id="atp-lbl-tp"
+            onClick={tpBind.focus}
+            className="form-label cursor-pointer"
+          >
+            Tujuan Pembelajaran *
+          </span>
           <DocRichField
             id="atp-tujuanPembelajaran"
             labelId="atp-lbl-tp"
@@ -436,7 +437,7 @@ function AtpRowForm({
         <div className="form-actions">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => void handleCancel()}
             className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
           >
             Batal
@@ -462,6 +463,15 @@ export function CpAtpView({ user }: { user: UserSession }) {
 
   const [rowModal, setRowModal] = useState<{ index: number | null; item: AtpItem } | null>(null);
   const [previewRow, setPreviewRow] = useState<{ index: number; item: AtpItem } | null>(null);
+  const { reset: resetAtpSaveMut } = base.saveMut;
+
+  useEffect(() => {
+    setRowModal(null);
+    setPreviewRow(null);
+    resetAtpSaveMut();
+  }, [base.tahun, base.semester, base.mapel, base.kelas, resetAtpSaveMut]);
+
+  const docFase = doc?.fase || 'D';
 
   const totalJp = useMemo(
     () => items.reduce((sum, item) => sum + (Number(item.alokasiJp) || 0), 0),
@@ -495,7 +505,7 @@ export function CpAtpView({ user }: { user: UserSession }) {
       <PageHead title="Capaian Pembelajaran (CP) & Alur Tujuan Pembelajaran (ATP)" />
 
       <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
-        <PerangkatFilters base={base} />
+        <PerangkatFilters base={base} fase={docFase} />
         <div className="action-row-scroll max-sm:mx-auto">
           <SaveState base={base} />
           <PrintButton />
@@ -524,10 +534,10 @@ export function CpAtpView({ user }: { user: UserSession }) {
         <PrintKop
           profil={base.profil}
           title="Capaian Pembelajaran (CP) dan Alur Tujuan Pembelajaran (ATP)"
-          subtitle={`Fase D — ${base.mapel || '-'} Kelas ${base.kelas || '-'} — Tahun Pelajaran ${base.tahun} Semester ${base.semester}`}
+          subtitle={`Fase ${docFase} — ${base.mapel || '-'} Kelas ${base.kelas || '-'} — Tahun Pelajaran ${base.tahun} Semester ${base.semester}`}
         />
 
-        <PerangkatIdentity base={base} />
+        <PerangkatIdentity base={base} fase={docFase} />
 
         <h2 className="no-print mb-3 text-sm font-semibold">Daftar CP & ATP</h2>
 
@@ -537,27 +547,27 @@ export function CpAtpView({ user }: { user: UserSession }) {
           aria-label="Tabel CP dan ATP"
           className="table-wrapper rounded-lg border border-[var(--border-subtle)]"
         >
-          <table className="atp-table w-full border-collapse text-left text-[10px] sm:text-[11.5px] leading-snug">
+          <table className="atp-table table-fixed w-full border-collapse text-left text-[10px] sm:text-[11.5px] leading-snug">
             <colgroup className="print-colgroup">
-              {['4%', '15%', '25%', '32%', '6%', '18%', '0%'].map((width, index) => (
+              {['4%', '17%', '21%', '27%', '6%', '25%', '0%'].map((width, index) => (
                 <col key={index} style={{ width }} />
               ))}
             </colgroup>
             <thead className="bg-[var(--surface-muted)] text-[11.5px] font-medium text-[var(--text-muted)]">
               <tr>
-                <th className="w-8 border border-[var(--border-subtle)] px-1 py-1.5 text-center">No</th>
-                <th className="w-28 border border-[var(--border-subtle)] px-2 py-1.5">Elemen</th>
-                <th className="min-w-[200px] border border-[var(--border-subtle)] px-2 py-1.5">
+                <th className="w-[3%] border border-[var(--border-subtle)] px-1 py-1.5 text-center">No</th>
+                <th className="w-[12%] border border-[var(--border-subtle)] px-2 py-1.5">Elemen</th>
+                <th className="w-[30%] border border-[var(--border-subtle)] px-2 py-1.5">
                   Capaian Pembelajaran
                 </th>
-                <th className="min-w-[240px] border border-[var(--border-subtle)] px-2 py-1.5">
+                <th className="w-[30%] border border-[var(--border-subtle)] px-2 py-1.5">
                   Tujuan Pembelajaran
                 </th>
-                <th className="w-12 border border-[var(--border-subtle)] px-1 py-1.5 text-center">
+                <th className="w-[4%] border border-[var(--border-subtle)] px-1 py-1.5 text-center">
                   JP
                 </th>
-                <th className="w-28 border border-[var(--border-subtle)] px-2 py-1.5">Keterangan</th>
-                <th className="no-print w-10 border border-[var(--border-subtle)] px-1 py-1.5 text-center">
+                <th className="w-[17%] border border-[var(--border-subtle)] px-2 py-1.5">Keterangan</th>
+                <th className="no-print w-[4%] border border-[var(--border-subtle)] px-1 py-1.5 text-center">
                   Aksi
                 </th>
               </tr>
@@ -676,11 +686,6 @@ export function CpAtpView({ user }: { user: UserSession }) {
         onClose={() => setPreviewRow(null)}
         title={`Detail CP & ATP — Baris ${(previewRow?.index ?? 0) + 1}`}
         subtitle={`${base.mapel || '-'} · Kelas ${base.kelas || '-'} · ${base.tahun} Semester ${base.semester}`}
-        meta={[
-          { label: 'Elemen', value: previewRow?.item.elemen },
-          { label: 'Alokasi JP', value: previewRow ? `${previewRow.item.alokasiJp} JP` : '-' },
-          { label: 'Keterangan', value: previewRow?.item.keterangan },
-        ]}
         sections={[
           {
             title: 'Uraian CP & ATP',
@@ -762,6 +767,7 @@ function KktpRowForm({
   onClose: () => void;
   onSubmit: (item: KktpItem) => Promise<void>;
 }) {
+  const confirm = useConfirm();
   const [item, setItem] = useState<KktpItem>(EMPTY_KKTP_ITEM);
   const [formErr, setFormErr] = useState('');
 
@@ -771,6 +777,31 @@ function KktpRowForm({
       setFormErr('');
     }
   }, [row]);
+
+  const isDirty = useMemo(() => {
+    if (!row) return false;
+    return (
+      item.tujuanPembelajaran !== row.item.tujuanPembelajaran ||
+      item.kriteria !== row.item.kriteria ||
+      item.perluBimbingan !== row.item.perluBimbingan ||
+      item.cukup !== row.item.cukup ||
+      item.baik !== row.item.baik ||
+      item.sangatBaik !== row.item.sangatBaik ||
+      item.tindakLanjut !== row.item.tindakLanjut
+    );
+  }, [row, item]);
+
+  const handleCancel = async () => {
+    if (isDirty) {
+      const yakin = await confirm({
+        title: 'Buang perubahan?',
+        description: 'Perubahan pada kriteria KKTP belum disimpan dan akan hilang.',
+        confirmLabel: 'Ya, Tutup',
+      });
+      if (!yakin) return;
+    }
+    onClose();
+  };
 
   const set = (key: keyof KktpItem, value: string) =>
     setItem((prev) => ({ ...prev, [key]: value }));
@@ -833,21 +864,9 @@ function KktpRowForm({
         />
 
         <div className="form-field">
-          <div className="flex items-center justify-between gap-2">
-            <span id="kktp-lbl-tp" onClick={tpBind.focus} className="form-label cursor-pointer">
-              Tujuan Pembelajaran *
-            </span>
-            {hasDocContent(item.tujuanPembelajaran) ? (
-              <button
-                type="button"
-                onClick={() => rich.tidyField('tujuanPembelajaran')}
-                className="inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-              >
-                <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                <span>Rapikan</span>
-              </button>
-            ) : null}
-          </div>
+          <span id="kktp-lbl-tp" onClick={tpBind.focus} className="form-label cursor-pointer">
+            Tujuan Pembelajaran *
+          </span>
           <DocRichField
             id="kktp-tujuanPembelajaran"
             labelId="kktp-lbl-tp"
@@ -862,21 +881,9 @@ function KktpRowForm({
         </div>
 
         <div className="form-field">
-          <div className="flex items-center justify-between gap-2">
-            <span id="kktp-lbl-kr" onClick={krBind.focus} className="form-label cursor-pointer">
-              Kriteria Ketercapaian *
-            </span>
-            {hasDocContent(item.kriteria) ? (
-              <button
-                type="button"
-                onClick={() => rich.tidyField('kriteria')}
-                className="inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-              >
-                <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                <span>Rapikan</span>
-              </button>
-            ) : null}
-          </div>
+          <span id="kktp-lbl-kr" onClick={krBind.focus} className="form-label cursor-pointer">
+            Kriteria Ketercapaian *
+          </span>
           <DocRichField
             id="kktp-kriteria"
             labelId="kktp-lbl-kr"
@@ -899,25 +906,13 @@ function KktpRowForm({
               const val = String(item[level.key] ?? '');
               return (
                 <div key={level.key} className="form-field">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      id={`kktp-lbl-${level.key}`}
-                      onClick={bind.focus}
-                      className="form-label cursor-pointer"
-                    >
-                      {level.label}
-                    </span>
-                    {hasDocContent(val) ? (
-                      <button
-                        type="button"
-                        onClick={() => rich.tidyField(richKey)}
-                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                      >
-                        <Sparkle size={11} weight="duotone" aria-hidden="true" />
-                        <span>Rapikan</span>
-                      </button>
-                    ) : null}
-                  </div>
+                  <span
+                    id={`kktp-lbl-${level.key}`}
+                    onClick={bind.focus}
+                    className="form-label cursor-pointer"
+                  >
+                    {level.label}
+                  </span>
                   <DocRichField
                     id={`kktp-${level.key}`}
                     labelId={`kktp-lbl-${level.key}`}
@@ -948,7 +943,7 @@ function KktpRowForm({
         <div className="form-actions">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => void handleCancel()}
             className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
           >
             Batal
@@ -974,6 +969,15 @@ export function KktpView({ user }: { user: UserSession }) {
 
   const [rowModal, setRowModal] = useState<{ index: number | null; item: KktpItem } | null>(null);
   const [previewRow, setPreviewRow] = useState<{ index: number; item: KktpItem } | null>(null);
+  const { reset: resetKktpSaveMut } = base.saveMut;
+
+  useEffect(() => {
+    setRowModal(null);
+    setPreviewRow(null);
+    resetKktpSaveMut();
+  }, [base.tahun, base.semester, base.mapel, base.kelas, resetKktpSaveMut]);
+
+  const docFase = doc?.fase || 'D';
 
   const submitRow = async (item: KktpItem) => {
     if (!rowModal) return;
@@ -1005,7 +1009,7 @@ export function KktpView({ user }: { user: UserSession }) {
       <PageHead title="Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)" />
 
       <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
-        <PerangkatFilters base={base} />
+        <PerangkatFilters base={base} fase={docFase} />
         <div className="action-row-scroll max-sm:mx-auto">
           <SaveState base={base} />
           <PrintButton />
@@ -1034,10 +1038,10 @@ export function KktpView({ user }: { user: UserSession }) {
         <PrintKop
           profil={base.profil}
           title="Kriteria Ketercapaian Tujuan Pembelajaran (KKTP)"
-          subtitle={`Fase D — ${base.mapel || '-'} Kelas ${base.kelas || '-'} — Tahun Pelajaran ${base.tahun} Semester ${base.semester}`}
+          subtitle={`Fase ${docFase} — ${base.mapel || '-'} Kelas ${base.kelas || '-'} — Tahun Pelajaran ${base.tahun} Semester ${base.semester}`}
         />
 
-        <PerangkatIdentity base={base} />
+        <PerangkatIdentity base={base} fase={docFase} />
 
         <h2 className="no-print mb-3 text-sm font-semibold">Daftar Kriteria KKTP</h2>
 
@@ -1171,7 +1175,6 @@ export function KktpView({ user }: { user: UserSession }) {
         onClose={() => setPreviewRow(null)}
         title={`Detail Kriteria KKTP — Baris ${(previewRow?.index ?? 0) + 1}`}
         subtitle={`${base.mapel || '-'} · Kelas ${base.kelas || '-'} · ${base.tahun} Semester ${base.semester}`}
-        meta={[{ label: 'Tindak Lanjut / Keterangan', value: previewRow?.item.tindakLanjut }]}
         sections={[
           {
             title: 'Tujuan & Kriteria',
@@ -1207,8 +1210,47 @@ export function KktpView({ user }: { user: UserSession }) {
 /* Modul Ajar                                                          */
 /* ------------------------------------------------------------------ */
 
-type ModulEditor = { id: number | null; judul: string; data: ModulAjarData };
+type ModulEditor = { id: number | null; judul: string; fase: string; data: ModulAjarData };
 type ModulTabKey = 'umum' | 'inti' | 'lampiran' | 'semua';
+
+function buildModulPreviewSections(data: ModulAjarData) {
+  return [
+    {
+      title: 'I. INFORMASI UMUM',
+      fields: [
+        { label: 'Kompetensi Awal', value: data.kompetensiAwal, rich: true },
+        { label: 'Profil Pelajar Pancasila / KBC', value: data.profilPelajar, rich: true },
+        { label: 'Sarana dan Prasarana', value: data.saranaPrasarana, rich: true },
+        { label: 'Target Peserta Didik', value: data.targetPesertaDidik, rich: true },
+        { label: 'Model dan Pendekatan Pembelajaran', value: data.modelPembelajaran, rich: true },
+      ],
+    },
+    {
+      title: 'II. KOMPONEN INTI',
+      fields: [
+        { label: 'Tujuan Pembelajaran', value: data.tujuanPembelajaran, rich: true },
+        { label: 'Pemahaman Bermakna', value: data.pemahamanBermakna, rich: true },
+        { label: 'Pertanyaan Pemantik', value: data.pertanyaanPemantik, rich: true },
+        { label: '1. Kegiatan Pendahuluan', value: data.kegiatanPendahuluan, rich: true },
+        { label: '2. Kegiatan Inti', value: data.kegiatanInti, rich: true },
+        { label: '3. Kegiatan Penutup', value: data.kegiatanPenutup, rich: true },
+        { label: 'Asesmen', value: data.asesmen, rich: true },
+        { label: 'Pengayaan', value: data.pengayaan, rich: true },
+        { label: 'Remedial', value: data.remedial, rich: true },
+        { label: 'Refleksi Guru dan Peserta Didik', value: data.refleksi, rich: true },
+      ],
+    },
+    {
+      title: 'III. LAMPIRAN',
+      fields: [
+        { label: 'Lembar Kerja Peserta Didik (LKPD)', value: data.lampiranLkpd, rich: true },
+        { label: 'Bahan Bacaan / Materi Ajar', value: data.lampiranBahan, rich: true },
+        { label: 'Glosarium', value: data.glosarium, rich: true },
+        { label: 'Daftar Pustaka', value: data.daftarPustaka, rich: true },
+      ],
+    },
+  ];
+}
 
 const MODUL_EDITOR_TABS: {
   key: Exclude<ModulTabKey, 'semua'>;
@@ -1249,25 +1291,34 @@ export function ModulAjarView({ user }: { user: UserSession }) {
   const confirm = useConfirm();
   const docs = base.items as PerangkatDokumen<ModulAjarData>[];
 
+  const profilGuruQuery = useQuery({
+    queryKey: ['profil-guru'],
+    queryFn: () => (api.getGuruProfil ? api.getGuruProfil() : Promise.resolve(null)),
+    staleTime: 5 * 60 * 1000,
+  });
+
   const [editor, setEditor] = useState<ModulEditor | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<ModulEditor | null>(null);
   const [previewDoc, setPreviewDoc] = useState<PerangkatDokumen<ModulAjarData> | null>(null);
+  const [previewDraft, setPreviewDraft] = useState(false);
   const [printDoc, setPrintDoc] = useState<PerangkatDokumen<ModulAjarData> | null>(null);
   const [activeTab, setActiveTab] = useState<ModulTabKey>('umum');
 
   useEffect(() => {
-    if (!printDoc) return;
+    if (!printDoc || profilGuruQuery.isLoading) return;
     const timer = window.setTimeout(() => {
       window.print();
       setPrintDoc(null);
     }, 260);
     return () => window.clearTimeout(timer);
-  }, [printDoc]);
+  }, [printDoc, profilGuruQuery.isLoading]);
   const [formErr, setFormErr] = useState('');
   const [activeFieldKey, setActiveFieldKey] = useState<keyof ModulAjarData | null>(null);
   const [formatState, setFormatState] = useState<DocFormatState>(DEFAULT_FORMAT_STATE);
   const [undoSnapshot, setUndoSnapshot] = useState<ModulAjarData | null>(null);
   const [tidyFeedback, setTidyFeedback] = useState('');
   const fieldRefs = useRef<Partial<Record<keyof ModulAjarData, HTMLElement | null>>>({});
+  const { reset: resetSaveMutation } = base.saveMut;
 
   const resetFormatUi = useCallback(() => {
     setActiveFieldKey(null);
@@ -1279,10 +1330,14 @@ export function ModulAjarView({ user }: { user: UserSession }) {
   // Ganti filter = dokumen lain; jangan biarkan draft lama terbawa.
   useEffect(() => {
     setEditor(null);
+    setSavedSnapshot(null);
+    setPreviewDoc(null);
+    setPreviewDraft(false);
     setActiveTab('umum');
     setFormErr('');
+    resetSaveMutation();
     resetFormatUi();
-  }, [base.tahun, base.semester, base.mapel, base.kelas, resetFormatUi]);
+  }, [base.tahun, base.semester, base.mapel, base.kelas, resetSaveMutation, resetFormatUi]);
 
   // Sinkronkan status tombol toolbar (B/I/U/Daftar/Rata) saat kursor/seleksi bergerak.
   useEffect(() => {
@@ -1297,22 +1352,66 @@ export function ModulAjarView({ user }: { user: UserSession }) {
     return () => document.removeEventListener('selectionchange', handleSelChange);
   }, [activeFieldKey]);
 
+  const isDirty = useMemo(() => {
+    if (!editor || !savedSnapshot) return false;
+    if (editor.judul !== savedSnapshot.judul) return true;
+    return (Object.keys(EMPTY_MODUL) as (keyof ModulAjarData)[]).some(
+      (key) => (editor.data[key] ?? '') !== (savedSnapshot.data[key] ?? ''),
+    );
+  }, [editor, savedSnapshot]);
+
   const openNew = () => {
     setFormErr('');
+    setPreviewDraft(false);
     setActiveTab('umum');
+    base.saveMut.reset();
     resetFormatUi();
-    setEditor({ id: null, judul: '', data: { ...EMPTY_MODUL } });
+    const fresh: ModulEditor = { id: null, judul: '', fase: 'D', data: { ...EMPTY_MODUL } };
+    setEditor(fresh);
+    setSavedSnapshot({ ...fresh, data: { ...fresh.data } });
   };
 
   const openEdit = (doc: PerangkatDokumen<ModulAjarData>) => {
     setFormErr('');
+    setPreviewDraft(false);
     setActiveTab('umum');
+    base.saveMut.reset();
     resetFormatUi();
-    setEditor({
+    const loaded: ModulEditor = {
       id: doc.id,
       judul: doc.judul,
+      fase: doc.fase || 'D',
       data: { ...EMPTY_MODUL, ...(doc.data ?? {}) },
+    };
+    setEditor(loaded);
+    setSavedSnapshot({ ...loaded, data: { ...loaded.data } });
+  };
+
+  const handleResetEditor = useCallback(() => {
+    if (!savedSnapshot) return;
+    setEditor({
+      ...savedSnapshot,
+      data: { ...savedSnapshot.data },
     });
+    setFormErr('');
+    resetFormatUi();
+  }, [savedSnapshot, resetFormatUi]);
+
+  const handleBackToList = async () => {
+    if (isDirty) {
+      const yakin = await confirm({
+        title: 'Keluar tanpa menyimpan?',
+        description: 'Perubahan pada modul ajar belum disimpan dan akan hilang bila Anda keluar.',
+        confirmLabel: 'Keluar',
+      });
+      if (!yakin) return;
+    }
+    setEditor(null);
+    setSavedSnapshot(null);
+    setPreviewDraft(false);
+    setFormErr('');
+    base.saveMut.reset();
+    resetFormatUi();
   };
 
   const setField = useCallback(
@@ -1419,13 +1518,27 @@ export function ModulAjarView({ user }: { user: UserSession }) {
     const judul = editor.judul.trim();
     if (!judul) {
       setFormErr('Topik / judul modul wajib diisi.');
+      const judulInput = document.getElementById('modul-judul');
+      judulInput?.focus();
+      judulInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
     setFormErr('');
     try {
-      const result = await base.saveMut.mutateAsync({ judul, data: editor.data });
-      setEditor((prev) => (prev ? { ...prev, id: result.id, judul } : prev));
+      const result = await base.saveMut.mutateAsync({
+        id: editor.id,
+        judul,
+        data: editor.data,
+      });
+      const updated: ModulEditor = {
+        id: result.id,
+        judul,
+        fase: editor.fase,
+        data: { ...editor.data },
+      };
+      setEditor(updated);
+      setSavedSnapshot({ ...updated, data: { ...updated.data } });
     } catch {
       // Pesan error sudah ditampilkan dari state mutasi.
     }
@@ -1454,7 +1567,7 @@ export function ModulAjarView({ user }: { user: UserSession }) {
         <div className="no-print mx-auto flex max-w-[920px] flex-wrap items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setEditor(null)}
+            onClick={() => void handleBackToList()}
             className="btn-action inline-flex min-h-[44px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
           >
             <ArrowLeft size={16} aria-hidden="true" />
@@ -1463,8 +1576,19 @@ export function ModulAjarView({ user }: { user: UserSession }) {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => setPreviewDraft(true)}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+            >
+              <Eye size={16} aria-hidden="true" />
+              <span>Pratinjau</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!profilGuruQuery.isLoading) window.print();
+              }}
+              disabled={profilGuruQuery.isLoading}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-3.5 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-60 cursor-pointer"
             >
               <Printer size={16} aria-hidden="true" />
               <span>Cetak</span>
@@ -1473,14 +1597,14 @@ export function ModulAjarView({ user }: { user: UserSession }) {
         </div>
 
         {formErr ? (
-          <p role="alert" className="no-print rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]">
+          <p role="alert" className="no-print mx-auto max-w-[920px] rounded-xl border border-[var(--danger)]/40 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]">
             {formErr}
           </p>
         ) : null}
 
         <section className="mx-auto max-w-[920px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-[var(--shadow)] sm:p-7 print:max-w-none print:rounded-none print:border-0 print:bg-transparent print:p-0 print:shadow-none">
           <div className="no-print">
-            <PerangkatIdentity base={base} />
+            <PerangkatIdentity base={base} fase={editor.fase} />
           </div>
 
           <form
@@ -1611,29 +1735,15 @@ export function ModulAjarView({ user }: { user: UserSession }) {
                     {fields.map((field, idx) => {
                       const inputId = `modul-${field.key}`;
                       const labelId = `modul-label-${field.key}`;
-                      const fieldHasContent = hasDocContent(editor.data[field.key]);
                       return (
                         <div key={field.key} className="form-field">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span
-                              id={labelId}
-                              onClick={() => fieldRefs.current[field.key]?.focus()}
-                              className="form-label cursor-pointer"
-                            >
-                              {idx + 1}. {field.label}
-                            </span>
-                            {fieldHasContent ? (
-                              <button
-                                type="button"
-                                onClick={() => handleTidyField(field.key)}
-                                className="inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                                title={`Rapikan teks pada ${field.label}`}
-                              >
-                                <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                                <span>Rapikan</span>
-                              </button>
-                            ) : null}
-                          </div>
+                          <span
+                            id={labelId}
+                            onClick={() => fieldRefs.current[field.key]?.focus()}
+                            className="form-label cursor-pointer"
+                          >
+                            {idx + 1}. {field.label}
+                          </span>
                           <DocRichField
                             id={inputId}
                             labelId={labelId}
@@ -1668,6 +1778,7 @@ export function ModulAjarView({ user }: { user: UserSession }) {
             judul={editor.judul}
             mapel={base.mapel}
             kelas={base.kelas}
+            fase={editor.fase}
             tahun={base.tahun}
             semester={base.semester}
             data={editor.data}
@@ -1703,7 +1814,7 @@ export function ModulAjarView({ user }: { user: UserSession }) {
             ) : null}
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <SaveState base={base} />
+            <SaveState base={base} dirty={isDirty} onReset={handleResetEditor} extraError={formErr} />
             <SaveButton
               onClick={() => void handleSave()}
               disabled={base.saveMut.isPending || !base.mapel || !base.kelas}
@@ -1712,6 +1823,17 @@ export function ModulAjarView({ user }: { user: UserSession }) {
             />
           </div>
         </div>
+
+        <DocPreviewModal
+          open={previewDraft}
+          onClose={() => setPreviewDraft(false)}
+          title={editor.judul.trim() || 'Pratinjau Draf Modul Ajar'}
+          subtitle={`${base.mapel || '-'} · Kelas ${base.kelas || '-'} · Fase ${editor.fase} · ${base.tahun} Semester ${base.semester}`}
+          sections={buildModulPreviewSections(editor.data)}
+          onPrint={() => {
+            if (!profilGuruQuery.isLoading) window.print();
+          }}
+        />
       </div>
     );
   }
@@ -1772,70 +1894,84 @@ export function ModulAjarView({ user }: { user: UserSession }) {
                 </tr>
               </thead>
               <tbody>
-                {docs.map((doc, index) => (
-                  <tr key={doc.id} className="align-top hover:bg-[var(--surface-muted)]/70">
-                    <td className="border border-[var(--border-subtle)] px-1 py-2 text-center">
-                      {index + 1}
-                    </td>
-                    <td className="border border-[var(--border-subtle)] px-2 py-2 font-medium">
-                      {doc.judul || '-'}
-                    </td>
-                    <td className="border border-[var(--border-subtle)] px-2 py-2">
-                      {doc.data.alokasiWaktu || '-'}
-                    </td>
-                    <td className="border border-[var(--border-subtle)] px-2 py-2 text-center">
-                      {doc.data.jumlahPertemuan || '-'}
-                    </td>
-                    <td className="border border-[var(--border-subtle)] px-2 py-2">
-                      {formatUpdatedAt(doc.updatedAt)}
-                    </td>
-                    <td className="border border-[var(--border-subtle)] px-1 py-2 text-center">
-                      <TableRowActions
-                        label={`Aksi modul ${doc.judul}`}
-                        actions={[
-                          {
-                            label: 'Lihat',
-                            icon: <Eye size={15} aria-hidden="true" />,
-                            onSelect: () => setPreviewDoc(doc),
-                          },
-                          {
-                            label: 'Edit',
-                            icon: <PencilSimple size={15} aria-hidden="true" />,
-                            onSelect: () => openEdit(doc),
-                          },
-                          {
-                            label: 'Cetak',
-                            icon: <Printer size={15} aria-hidden="true" />,
-                            onSelect: () => setPrintDoc(doc),
-                          },
-                          {
-                            label: 'Hapus',
-                            danger: true,
-                            disabled: base.delMut.isPending,
-                            icon:
-                              base.delMut.isPending && base.delMut.variables === doc.id ? (
-                                <CircleNotch
-                                  size={15}
-                                  weight="bold"
-                                  className="animate-spin"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <Trash size={15} aria-hidden="true" />
-                              ),
-                            onSelect: async () => {
-                              const yakin = await confirm({
-                                title: 'Hapus modul ajar?',
-                                description: `Modul “${doc.judul}” akan dihapus permanen.`,
-                              });
-                              if (yakin) base.delMut.mutate(doc.id);
+                {docs.map((doc, index) => {
+                  const filledRichCount = MODUL_RICH_KEYS.filter((k) =>
+                    hasDocContent(doc.data?.[k]),
+                  ).length;
+                  return (
+                    <tr key={doc.id} className="align-top hover:bg-[var(--surface-muted)]/70">
+                      <td className="border border-[var(--border-subtle)] px-1 py-2 text-center">
+                        {index + 1}
+                      </td>
+                      <td className="border border-[var(--border-subtle)] px-2 py-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDoc(doc)}
+                          className="text-left font-medium text-[var(--text)] hover:text-[var(--primary)] hover:underline cursor-pointer"
+                        >
+                          {doc.judul || '-'}
+                        </button>
+                        <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                          {filledRichCount}/{MODUL_RICH_KEYS.length} komponen terisi
+                        </p>
+                      </td>
+                      <td className="border border-[var(--border-subtle)] px-2 py-2">
+                        {doc.data.alokasiWaktu || '-'}
+                      </td>
+                      <td className="border border-[var(--border-subtle)] px-2 py-2 text-center">
+                        {doc.data.jumlahPertemuan || '-'}
+                      </td>
+                      <td className="border border-[var(--border-subtle)] px-2 py-2">
+                        {formatUpdatedAt(doc.updatedAt)}
+                      </td>
+                      <td className="border border-[var(--border-subtle)] px-1 py-2 text-center">
+                        <TableRowActions
+                          label={`Aksi modul ${doc.judul}`}
+                          actions={[
+                            {
+                              label: 'Lihat',
+                              icon: <Eye size={15} aria-hidden="true" />,
+                              onSelect: () => setPreviewDoc(doc),
                             },
-                          },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                            {
+                              label: 'Edit',
+                              icon: <PencilSimple size={15} aria-hidden="true" />,
+                              onSelect: () => openEdit(doc),
+                            },
+                            {
+                              label: 'Cetak',
+                              icon: <Printer size={15} aria-hidden="true" />,
+                              onSelect: () => setPrintDoc(doc),
+                            },
+                            {
+                              label: 'Hapus',
+                              danger: true,
+                              disabled: base.delMut.isPending,
+                              icon:
+                                base.delMut.isPending && base.delMut.variables === doc.id ? (
+                                  <CircleNotch
+                                    size={15}
+                                    weight="bold"
+                                    className="animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Trash size={15} aria-hidden="true" />
+                                ),
+                              onSelect: async () => {
+                                const yakin = await confirm({
+                                  title: 'Hapus modul ajar?',
+                                  description: `Modul “${doc.judul}” akan dihapus permanen.`,
+                                });
+                                if (yakin) base.delMut.mutate(doc.id);
+                              },
+                            },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1849,6 +1985,7 @@ export function ModulAjarView({ user }: { user: UserSession }) {
           judul={printDoc.judul}
           mapel={base.mapel}
           kelas={base.kelas}
+          fase={printDoc.fase || 'D'}
           tahun={base.tahun}
           semester={base.semester}
           data={printDoc.data ?? EMPTY_MODUL}
@@ -1859,26 +1996,8 @@ export function ModulAjarView({ user }: { user: UserSession }) {
         open={previewDoc !== null}
         onClose={() => setPreviewDoc(null)}
         title={previewDoc?.judul || 'Pratinjau Modul Ajar'}
-        subtitle={`${base.mapel || '-'} · Kelas ${base.kelas || '-'} · Fase D · ${base.tahun} Semester ${base.semester}`}
-        meta={[
-          { label: 'Guru', value: base.user.nama },
-          { label: 'Alokasi Waktu', value: previewDoc?.data?.alokasiWaktu },
-          { label: 'Jumlah Pertemuan', value: previewDoc?.data?.jumlahPertemuan },
-        ]}
-        sections={
-          previewDoc
-            ? MODUL_SECTIONS.map((section) => ({
-                title: section.title,
-                fields: section.fields
-                  .filter((f) => f.key !== 'alokasiWaktu' && f.key !== 'jumlahPertemuan')
-                  .map((field) => ({
-                    label: field.label,
-                    value: previewDoc.data?.[field.key] ?? '',
-                    rich: true,
-                  })),
-              }))
-            : []
-        }
+        subtitle={`${base.mapel || '-'} · Kelas ${base.kelas || '-'} · Fase ${previewDoc?.fase || 'D'} · ${base.tahun} Semester ${base.semester}`}
+        sections={previewDoc ? buildModulPreviewSections(previewDoc.data ?? EMPTY_MODUL) : []}
         onEdit={previewDoc ? () => openEdit(previewDoc) : undefined}
         onPrint={previewDoc ? () => setPrintDoc(previewDoc) : undefined}
       />

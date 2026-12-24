@@ -101,7 +101,7 @@ export function usePerangkatBase(jenis: PerangkatJenis, user: UserSession) {
   };
 
   const saveMut = useMutation({
-    mutationFn: (payload: { judul: string; data: unknown }) =>
+    mutationFn: (payload: { id?: number | null; judul: string; data: unknown }) =>
       api.savePerangkat({ ...identity, ...payload }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['perangkat', jenis] });
@@ -194,7 +194,33 @@ export function PeriodeFilterSelects({
   );
 }
 
-export function PerangkatFilters({ base }: { base: PerangkatBase }) {
+/** Fase Kurikulum Merdeka berdasarkan tingkat kelas (MTs: VII–IX = Fase D). */
+export function faseDariKelas(kelas: string): string {
+  const tingkat = (kelas || '')
+    .trim()
+    .toUpperCase()
+    .match(/^(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?![A-Z])/)?.[1];
+  switch (tingkat) {
+    case 'I':
+    case 'II':
+      return 'A';
+    case 'III':
+    case 'IV':
+      return 'B';
+    case 'V':
+    case 'VI':
+      return 'C';
+    case 'X':
+      return 'E';
+    case 'XI':
+    case 'XII':
+      return 'F';
+    default:
+      return 'D';
+  }
+}
+
+export function PerangkatFilters({ base, fase }: { base: PerangkatBase; fase?: string }) {
   return (
     <div className="no-print filter-row-scroll max-sm:mx-auto">
       <PeriodeFilterSelects
@@ -247,6 +273,13 @@ export function PerangkatFilters({ base }: { base: PerangkatBase }) {
         )}
       </select>
 
+      <span
+        title="Fase Kurikulum Merdeka sesuai kelas terpilih"
+        className="inline-flex min-h-[34px] items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--text)]"
+      >
+        Fase {fase || faseDariKelas(base.kelas)}
+      </span>
+
       {!base.isJadwalLoading && base.mapelOptions.length === 0 ? (
         <span className="text-xs text-[var(--text-muted)]">
           Pilihan mata pelajaran & kelas mengikuti Jadwal Mengajar pada periode aktif. Minta admin
@@ -263,52 +296,28 @@ export function PerangkatFilters({ base }: { base: PerangkatBase }) {
   );
 }
 
-export function PerangkatIdentity({ base }: { base: PerangkatBase }) {
+export function PerangkatIdentity({ base, fase = 'D' }: { base: PerangkatBase; fase?: string }) {
   const rows: [string, string][] = [
     ['Satuan Pendidikan', base.profil?.namaMadrasah || '-'],
     ['Nama Guru', base.user.nama],
     ['Mata Pelajaran', base.mapel || '-'],
-    ['Kelas / Fase', `${base.kelas || '-'} / Fase D`],
-    ['Tahun Pelajaran', base.tahun],
-    ['Semester', base.semester],
-  ];
-
-  const screenRows = [
-    ['Madrasah', base.profil?.namaMadrasah || '-'],
-    ['Guru', base.user.nama],
-    ['Mata Pelajaran', base.mapel || '-'],
-    ['Kelas', base.kelas || '-'],
-    ['Fase', 'D'],
+    ['Kelas / Fase', `${base.kelas || '-'} / Fase ${fase || 'D'}`],
     ['Tahun Pelajaran', base.tahun],
     ['Semester', base.semester],
   ];
 
   return (
-    <>
-      <div className="no-print mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
-        <dl className="grid grid-cols-2 gap-x-5 gap-y-2.5 text-xs sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
-          {screenRows.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                {label}
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{value}</dd>
-            </div>
-          ))}
-        </dl>
+    <div className="print-only doc-identity-box">
+      <div className="doc-identity-grid">
+        {rows.map(([label, value]) => (
+          <div key={label} className="doc-identity-row">
+            <span className="doc-identity-label">{label}</span>
+            <span className="doc-identity-colon">:</span>
+            <span className="doc-identity-value">{value}</span>
+          </div>
+        ))}
       </div>
-      <div className="print-only doc-identity-box">
-        <div className="doc-identity-grid">
-          {rows.map(([label, value]) => (
-            <div key={label} className="doc-identity-row">
-              <span className="doc-identity-label">{label}</span>
-              <span className="doc-identity-colon">:</span>
-              <span className="doc-identity-value">{value}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -324,8 +333,16 @@ export function PrintKop({
   return (
     <header className="print-only print-kop mb-5 text-black">
       <div className="grid grid-cols-[56px_1fr_56px] items-center gap-3 border-b-[3px] border-double border-black pb-2.5">
-        <div className="flex justify-center">
-          <BrandLogo size={52} alt={`Logo ${profil?.namaMadrasah || 'Madrasah'}`} />
+        <div className="flex items-center justify-center">
+          {profil?.logoUrl ? (
+            <BrandLogo
+              src={profil.logoUrl}
+              size={52}
+              alt={`Logo ${profil.namaMadrasah || 'Madrasah'}`}
+            />
+          ) : (
+            <span aria-hidden="true" className="inline-block h-[52px] w-[52px]" />
+          )}
         </div>
         <div className="text-center leading-snug">
           <p className="text-[13pt] font-bold uppercase tracking-wide">

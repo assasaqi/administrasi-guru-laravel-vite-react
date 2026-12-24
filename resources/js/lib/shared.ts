@@ -866,6 +866,7 @@ export interface PerangkatDokumen<T = unknown> {
 }
 
 export interface PerangkatSaveInput<T = unknown> {
+  id?: number | null;
   jenis: PerangkatJenis;
   tahunPelajaran: string;
   semester: 'Ganjil' | 'Genap';

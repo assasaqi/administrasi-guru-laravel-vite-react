@@ -424,18 +424,21 @@ export function PenilaianNilaiView({
     downloadCsv(`nilai-${activeAssessment.kelas}-${safeName || 'penilaian'}.csv`, headers, rows);
   };
 
-  const titleByMode: Record<PenilaianNilaiMode, { heading: string; printTitle: string }> = {
+  const titleByMode: Record<PenilaianNilaiMode, { heading: string; printTitle: string; cardTitle: string }> = {
     daftar_nilai: {
       heading: 'Daftar Nilai Siswa',
       printTitle: 'DAFTAR NILAI HASIL BELAJAR SISWA',
+      cardTitle: 'Daftar Penilaian & Nilai Siswa',
     },
     analisis_penilaian: {
       heading: 'Analisis Hasil Penilaian',
       printTitle: 'LAPORAN ANALISIS HASIL PENILAIAN',
+      cardTitle: 'Ringkasan Analisis Hasil Penilaian',
     },
     remedial_pengayaan: {
       heading: 'Program Remedial & Pengayaan',
       printTitle: 'PROGRAM REMEDIAL DAN PENGAYAAN',
+      cardTitle: 'Daftar Program Remedial & Pengayaan',
     },
   };
 
@@ -482,14 +485,14 @@ export function PenilaianNilaiView({
             value={effectiveSelectedId ?? ''}
             onChange={(e) => setSelectedId(e.target.value ? Number(e.target.value) : null)}
             disabled={assessments.length === 0}
-            className="filter-select min-h-[44px] max-w-[220px] truncate sm:max-w-xs disabled:opacity-60"
+            className="filter-select min-h-[44px] w-[200px] max-w-[200px] truncate disabled:opacity-60"
           >
             {assessments.length === 0 ? (
               <option value="">Belum ada instrumen penilaian</option>
             ) : (
               assessments.map((a) => (
                 <option key={a.id} value={a.id}>
-                  [{a.kelas}] {a.judul} ({a.kategori})
+                  {a.kelas} · {a.judul} ({a.kategori})
                 </option>
               ))
             )}
@@ -518,6 +521,22 @@ export function PenilaianNilaiView({
                 <span>Cetak</span>
               </button>
             </>
+          ) : null}
+          {activeAssessment !== null &&
+          (mode === 'remedial_pengayaan' || (mode === 'daftar_nilai' && subMode === 'input')) ? (
+            <button
+              type="button"
+              disabled={updateMut.isPending || scoreRows.length === 0}
+              onClick={handleSaveScores}
+              className="btn-action-icon inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-[20px] bg-[var(--success)] px-5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              {updateMut.isPending ? (
+                <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Check size={16} weight="bold" aria-hidden="true" />
+              )}
+              <span>Simpan</span>
+            </button>
           ) : null}
           {mode === 'daftar_nilai' ? (
             <button
@@ -548,51 +567,58 @@ export function PenilaianNilaiView({
         }
       />
 
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:border-0 print:p-0 print:shadow-none">
-        {notice ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`no-print rounded-xl border px-4 py-3 text-center text-sm ${
-              notice.type === 'ok'
-                ? 'border-[var(--success)]/30 bg-[var(--success-bg)] text-[var(--success)]'
-                : 'border-[var(--danger)]/30 bg-[var(--danger-bg)] text-[var(--danger)]'
-            }`}
-          >
-            {notice.text}
-          </div>
-        ) : null}
+      {notice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`no-print rounded-xl border px-4 py-2.5 text-center text-sm ${
+            notice.type === 'ok'
+              ? 'border-[var(--success)]/30 bg-[var(--success-bg)] text-[var(--success)]'
+              : 'border-[var(--danger)]/30 bg-[var(--danger-bg)] text-[var(--danger)]'
+          }`}
+        >
+          {notice.text}
+        </div>
+      ) : null}
 
-        {mode === 'daftar_nilai' && assessments.length > 0 ? (
-          <div className="-mx-5 flex items-center gap-2 border-b border-[var(--border-subtle)] px-5 pb-2 no-print" role="tablist" aria-label="Tampilan Daftar Nilai">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subMode === 'input'}
-              onClick={() => setSubMode('input')}
-              className={`min-h-[38px] rounded-lg px-3.5 text-xs font-medium cursor-pointer transition-colors ${
-                subMode === 'input'
-                  ? 'bg-[var(--primary)] text-white'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]'
-              }`}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-5 print:border-0 print:p-0 print:shadow-none">
+        <div className="no-print -mx-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 pb-3">
+          <h2 className="text-sm font-semibold sm:text-base">{meta.cardTitle}</h2>
+          {mode === 'daftar_nilai' && assessments.length > 0 ? (
+            <div
+              role="tablist"
+              aria-label="Tampilan Daftar Nilai"
+              className="flex flex-wrap items-center gap-1"
             >
-              Input Per Penilaian
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subMode === 'rekap'}
-              onClick={() => setSubMode('rekap')}
-              className={`min-h-[38px] rounded-lg px-3.5 text-xs font-medium cursor-pointer transition-colors ${
-                subMode === 'rekap'
-                  ? 'bg-[var(--primary)] text-white'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]'
-              }`}
-            >
-              Leger Nilai Lintas Penilaian
-            </button>
-          </div>
-        ) : null}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subMode === 'input'}
+                onClick={() => setSubMode('input')}
+                className={`min-h-[38px] rounded-lg px-3.5 text-xs font-medium cursor-pointer transition-colors ${
+                  subMode === 'input'
+                    ? 'bg-[var(--primary)] text-white'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]'
+                }`}
+              >
+                Input Per Penilaian
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subMode === 'rekap'}
+                onClick={() => setSubMode('rekap')}
+                className={`min-h-[38px] rounded-lg px-3.5 text-xs font-medium cursor-pointer transition-colors ${
+                  subMode === 'rekap'
+                    ? 'bg-[var(--primary)] text-white'
+                    : 'text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--text)]'
+                }`}
+              >
+                Leger Nilai Lintas Penilaian
+              </button>
+            </div>
+          ) : null}
+        </div>
 
         {mode === 'daftar_nilai' && subMode === 'rekap' && assessments.length > 0 ? (
           rekapQuery.isLoading ? (
@@ -648,11 +674,11 @@ export function PenilaianNilaiView({
                   ]}
                 />
               </div>
-              <h2 className="text-base font-semibold">
+              <h2 className="text-sm font-semibold sm:text-base">
                 Leger Rekap Nilai — Kelas {rekapQuery.data.kelas}
               </h2>
-              <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
-                <table className="print-doc-table w-full text-left text-sm">
+              <div className="table-wrapper overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
+                <table className="print-doc-table w-full text-left text-xs">
                   <colgroup className="print-colgroup">
                     <col style={{ width: '3%' }} />
                     <col style={{ width: '6%' }} />
@@ -668,7 +694,7 @@ export function PenilaianNilaiView({
                     <col style={{ width: '6%' }} />
                     <col style={{ width: '5%' }} />
                   </colgroup>
-                  <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
+                  <thead className="bg-[var(--surface-muted)]/50 text-[13px] text-[var(--text-muted)]">
                     <tr>
                       <th className="px-3 py-3 font-medium">No</th>
                       <th className="px-3 py-3 font-medium">NIS</th>
@@ -676,14 +702,14 @@ export function PenilaianNilaiView({
                       {rekapQuery.data.assessments.map((ass) => (
                         <th key={ass.id} className="px-3 py-3 font-medium whitespace-nowrap">
                           <div>{ass.judul}</div>
-                          <div className="text-[10px] font-normal">KKM {ass.kkm}</div>
+                          <div className="text-xs font-normal">KKM {ass.kkm}</div>
                         </th>
                       ))}
                       <th className="px-3 py-3 font-medium">Rata-rata</th>
                       <th className="px-3 py-3 font-medium">Tuntas</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                  <tbody>
                     {rekapQuery.data.students.map((st, idx) => (
                       <tr key={`${st.siswaId ?? 'r'}-${st.namaSiswa}-${idx}`}>
                         <td className="px-3 py-2.5">{idx + 1}</td>
@@ -718,19 +744,19 @@ export function PenilaianNilaiView({
         ) : (
           <>
         {mode === 'daftar_nilai' && assessments.length > 0 ? (
-          <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] no-print">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
+          <div className="table-wrapper overflow-x-auto rounded-xl border border-[var(--border-subtle)] no-print">
+            <table className="table-grid w-full text-left text-xs">
+              <thead className="bg-[var(--surface-muted)]/50 text-[13px] text-[var(--text-muted)]">
                 <tr>
                   <th className="px-4 py-3 font-medium">Penilaian</th>
-                  <th className="px-4 py-3 font-medium">Kelas</th>
-                  <th className="px-4 py-3 font-medium">KKM</th>
-                  <th className="px-4 py-3 font-medium">Rata-rata</th>
-                  <th className="px-4 py-3 font-medium">Tuntas</th>
-                  <th className="w-[1%] px-4 py-3 text-center font-medium">Aksi</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">Kelas</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">KKM</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">Rata-rata</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">Tuntas</th>
+                  <th className="w-[1%] whitespace-nowrap px-4 py-3 text-center font-medium">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)]">
+              <tbody>
                 {assessments.map((item) => {
                   const isActive = item.id === effectiveSelectedId;
                   return (
@@ -752,10 +778,10 @@ export function PenilaianNilaiView({
                           {item.kategori} · {item.mapel} · {item.semester} {item.tahunPelajaran}
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-medium">{item.kelas}</td>
-                      <td className="px-4 py-3">{item.kkm}</td>
-                      <td className="px-4 py-3">{item.totalSiswa > 0 ? item.rataRata : '-'}</td>
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3 font-medium">{item.kelas}</td>
+                      <td className="whitespace-nowrap px-4 py-3">{item.kkm}</td>
+                      <td className="whitespace-nowrap px-4 py-3">{item.totalSiswa > 0 ? item.rataRata : '-'}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
                         {item.totalSiswa > 0 ? `${item.tuntasCount} / ${item.totalSiswa}` : 'Belum diisi'}
                       </td>
                       <td className="w-[1%] px-4 py-3 text-center">
@@ -857,40 +883,25 @@ export function PenilaianNilaiView({
                   key={stat.label}
                   className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/30 p-3.5"
                 >
-                  <div className="text-xs text-[var(--text-muted)]">{stat.label}</div>
-                  <div className="mt-1 text-lg font-semibold text-[var(--text)]">{stat.value}</div>
+                  <div className="text-[9px] leading-tight text-[var(--text-muted)] sm:text-xs">{stat.label}</div>
+                  <div className="mt-0.5 text-base font-semibold text-[var(--text)] sm:mt-1 sm:text-2xl">{stat.value}</div>
                 </div>
               ))}
             </div>
 
             {mode === 'daftar_nilai' ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold">
-                    Input Nilai — {activeAssessment.judul} (Kelas {activeAssessment.kelas})
-                  </h2>
-                  <button
-                    type="button"
-                    disabled={updateMut.isPending || scoreRows.length === 0}
-                    onClick={handleSaveScores}
-                    className="no-print inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[var(--success)] px-5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                  >
-                    {updateMut.isPending ? (
-                      <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Check size={16} weight="bold" aria-hidden="true" />
-                    )}
-                    <span>Simpan</span>
-                  </button>
-                </div>
+                <h2 className="text-sm font-semibold sm:text-base">
+                  Input Nilai — {activeAssessment.judul} (Kelas {activeAssessment.kelas})
+                </h2>
 
                 {scoreRows.length === 0 ? (
                   <p className="rounded-xl border border-[var(--border-subtle)] p-6 text-center text-sm text-[var(--text-muted)]">
                     Belum ada siswa aktif di kelas {activeAssessment.kelas}. Tambahkan data siswa melalui menu Admin.
                   </p>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
-                    <table className="print-doc-table w-full text-left text-sm">
+                  <div className="table-wrapper overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
+                    <table className="print-doc-table w-full text-left text-xs">
                       <colgroup className="print-colgroup">
                         {['4%', '8%', '22%', '10%', '10%', '10%', '12%', '24%'].map(
                           (width, index) => (
@@ -898,7 +909,7 @@ export function PenilaianNilaiView({
                           ),
                         )}
                       </colgroup>
-                      <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
+                      <thead className="bg-[var(--surface-muted)]/50 text-[13px] text-[var(--text-muted)]">
                         <tr>
                           <th className="px-3 py-3 font-medium">No</th>
                           <th className="px-3 py-3 font-medium">NIS</th>
@@ -910,7 +921,7 @@ export function PenilaianNilaiView({
                           <th className="px-3 py-3 font-medium">Catatan</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                      <tbody>
                         {scoreRows.map((row, idx) => {
                           const akhir = effectiveScore(row.nilai, row.remedialInput);
                           const isTuntas = akhir >= kkm;
@@ -931,7 +942,7 @@ export function PenilaianNilaiView({
                                       nilai: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                                     })
                                   }
-                                  className="w-20 min-h-[40px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-sm print:border-0 print:px-0"
+                                  className="w-20 min-h-[40px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-xs print:border-0 print:px-0"
                                 />
                               </td>
                               <td className="px-3 py-2">
@@ -943,7 +954,7 @@ export function PenilaianNilaiView({
                                   value={row.remedialInput}
                                   aria-label={`Nilai remedial ${row.namaSiswa}`}
                                   onChange={(e) => updateRowField(idx, { remedialInput: e.target.value })}
-                                  className="w-20 min-h-[40px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-sm print:border-0 print:px-0"
+                                  className="w-20 min-h-[40px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-xs print:border-0 print:px-0"
                                 />
                               </td>
                               <td className="px-3 py-2 font-normal">{akhir}</td>
@@ -981,7 +992,7 @@ export function PenilaianNilaiView({
             {mode === 'analisis_penilaian' ? (
               <div className="space-y-6">
                 <div className="rounded-xl border border-[var(--border-subtle)] p-4 space-y-3">
-                  <h2 className="text-sm font-semibold">Distribusi Capaian Nilai Terhadap KKM ({kkm})</h2>
+                  <h2 className="text-sm font-semibold sm:text-base">Distribusi Capaian Nilai Terhadap KKM ({kkm})</h2>
                   <div className="space-y-2.5">
                     {analytics.brackets.map((b) => {
                       const pct = analytics.total > 0 ? Math.round((b.count / analytics.total) * 100) : 0;
@@ -1006,15 +1017,15 @@ export function PenilaianNilaiView({
                 </div>
 
                 <div className="space-y-2">
-                  <h2 className="text-sm font-semibold">Peringkat & Prioritas Tindak Lanjut Siswa</h2>
-                  <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
-                    <table className="print-doc-table w-full text-left text-sm">
+                  <h2 className="text-sm font-semibold sm:text-base">Peringkat & Prioritas Tindak Lanjut Siswa</h2>
+                  <div className="table-wrapper overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
+                    <table className="print-doc-table w-full text-left text-xs">
                       <colgroup className="print-colgroup">
                         {['5%', '9%', '22%', '10%', '11%', '43%'].map((width, index) => (
                           <col key={index} style={{ width }} />
                         ))}
                       </colgroup>
-                      <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
+                      <thead className="bg-[var(--surface-muted)]/50 text-[13px] text-[var(--text-muted)]">
                         <tr>
                           <th className="px-4 py-3 font-medium">No</th>
                           <th className="px-4 py-3 font-medium">NIS</th>
@@ -1024,7 +1035,7 @@ export function PenilaianNilaiView({
                           <th className="px-4 py-3 font-medium">Rekomendasi Tindak Lanjut</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                      <tbody>
                         {sortedForAnalysis.map((r, idx) => {
                           const akhir = effectiveScore(r.nilai, r.remedialInput);
                           const diff = akhir - kkm;
@@ -1062,24 +1073,8 @@ export function PenilaianNilaiView({
 
             {mode === 'remedial_pengayaan' ? (
               <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-end gap-2 no-print">
-                  <button
-                    type="button"
-                    disabled={updateMut.isPending || scoreRows.length === 0}
-                    onClick={handleSaveScores}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[var(--success)] px-5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                  >
-                    {updateMut.isPending ? (
-                      <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Check size={16} weight="bold" aria-hidden="true" />
-                    )}
-                    <span>Simpan</span>
-                  </button>
-                </div>
-
                 <div className="space-y-3">
-                  <h2 className="text-sm font-semibold text-[var(--danger)] dark:text-red-400">
+                  <h2 className="text-sm font-semibold text-[var(--danger)] sm:text-base dark:text-red-400">
                     Peserta Program Remedial ({remedialIndexed.length} Siswa)
                   </h2>
                   {remedialIndexed.length === 0 ? (
@@ -1087,14 +1082,14 @@ export function PenilaianNilaiView({
                       Seluruh siswa sudah mencapai KKM ({kkm}). Tidak ada peserta remedial.
                     </p>
                   ) : (
-                    <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
-                      <table className="print-doc-table w-full text-left text-sm">
+                    <div className="table-wrapper overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
+                      <table className="print-doc-table w-full text-left text-xs">
                         <colgroup className="print-colgroup">
                           {['22%', '11%', '13%', '18%', '36%'].map((width, index) => (
                             <col key={index} style={{ width }} />
                           ))}
                         </colgroup>
-                        <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
+                        <thead className="bg-[var(--surface-muted)]/50 text-[13px] text-[var(--text-muted)]">
                           <tr>
                             <th className="px-3 py-3 font-medium">Nama Siswa</th>
                             <th className="px-3 py-3 font-medium">Nilai Awal</th>
@@ -1103,7 +1098,7 @@ export function PenilaianNilaiView({
                             <th className="px-3 py-3 font-medium">Materi / Bentuk Remedial</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[var(--border-subtle)]">
+                        <tbody>
                           {remedialIndexed.map(({ row, idx }) => {
                             const akhir = effectiveScore(row.nilai, row.remedialInput);
                             const tuntasRem = akhir >= kkm;
@@ -1120,7 +1115,7 @@ export function PenilaianNilaiView({
                                     aria-label={`Nilai remedial ${row.namaSiswa}`}
                                     value={row.remedialInput}
                                     onChange={(e) => updateRowField(idx, { remedialInput: e.target.value })}
-                                    className="w-24 min-h-[40px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-sm print:border-0 print:bg-transparent print:px-0"
+                                    className="w-24 min-h-[40px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-2.5 text-xs print:border-0 print:bg-transparent print:px-0"
                                   />
                                 </td>
                                 <td className="px-3 py-2">
@@ -1154,7 +1149,7 @@ export function PenilaianNilaiView({
                 </div>
 
                 <div className="space-y-3">
-                  <h2 className="text-sm font-semibold text-[var(--success)] dark:text-fern-300">
+                  <h2 className="text-sm font-semibold text-[var(--success)] sm:text-base dark:text-fern-300">
                     Peserta Program Pengayaan ({pengayaanIndexed.length} Siswa)
                   </h2>
                   {pengayaanIndexed.length === 0 ? (
@@ -1162,14 +1157,14 @@ export function PenilaianNilaiView({
                       Belum ada siswa yang mencapai KKM pada penilaian ini.
                     </p>
                   ) : (
-                    <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
-                      <table className="print-doc-table w-full text-left text-sm">
+                    <div className="table-wrapper overflow-x-auto rounded-xl border border-[var(--border-subtle)] print:rounded-none print:border-0">
+                      <table className="print-doc-table w-full text-left text-xs">
                         <colgroup className="print-colgroup">
                           {['25%', '9%', '38%', '28%'].map((width, index) => (
                             <col key={index} style={{ width }} />
                           ))}
                         </colgroup>
-                        <thead className="bg-[var(--surface-muted)]/50 text-xs text-[var(--text-muted)]">
+                        <thead className="bg-[var(--surface-muted)]/50 text-[13px] text-[var(--text-muted)]">
                           <tr>
                             <th className="px-3 py-3 font-medium">Nama Siswa</th>
                             <th className="px-3 py-3 font-medium">Nilai</th>
@@ -1177,7 +1172,7 @@ export function PenilaianNilaiView({
                             <th className="px-3 py-3 font-medium">Catatan</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[var(--border-subtle)]">
+                        <tbody>
                           {pengayaanIndexed.map(({ row, idx }) => (
                             <tr key={`${row.siswaId ?? 'p'}-${row.namaSiswa}-${idx}`}>
                               <td className="px-3 py-2 font-medium">{row.namaSiswa}</td>
@@ -1415,22 +1410,6 @@ export function PenilaianNilaiView({
             ? `${previewItem.kategori} · ${previewItem.mapel} · Kelas ${previewItem.kelas} · ${previewItem.tahunPelajaran} Semester ${previewItem.semester}`
             : undefined
         }
-        meta={
-          previewItem
-            ? [
-                { label: 'Mata Pelajaran', value: previewItem.mapel },
-                { label: 'Kelas', value: previewItem.kelas },
-                { label: 'KKM', value: String(previewItem.kkm) },
-                {
-                  label: 'Rata-rata / Tuntas',
-                  value:
-                    previewItem.totalSiswa > 0
-                      ? `${previewItem.rataRata} (${previewItem.tuntasCount}/${previewItem.totalSiswa} tuntas)`
-                      : 'Belum diisi',
-                },
-              ]
-            : []
-        }
         sections={
           previewItem?.keterangan
             ? [{ fields: [{ label: 'Keterangan', value: previewItem.keterangan }] }]
@@ -1448,9 +1427,9 @@ export function PenilaianNilaiView({
                 Belum ada nilai siswa pada penilaian ini.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead className="bg-[var(--surface-muted)] text-[var(--text-muted)]">
+              <div className="table-wrapper overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
+                <table className="table-grid w-full text-left text-xs">
+                  <thead className="bg-[var(--surface-muted)] text-[13px] text-[var(--text-muted)]">
                     <tr>
                       <th className="px-2.5 py-2 font-medium">No</th>
                       <th className="px-2.5 py-2 font-medium">NIS</th>
@@ -1461,14 +1440,14 @@ export function PenilaianNilaiView({
                       <th className="px-2.5 py-2 font-medium">Ket.</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                  <tbody>
                     {scoreRows.map((row, idx) => {
                       const akhir = effectiveScore(row.nilai, row.remedialInput);
                       const tuntas = akhir >= previewItem.kkm;
                       return (
                         <tr key={`${row.siswaId ?? 's'}-${idx}`}>
                           <td className="px-2.5 py-1.5 text-[var(--text-muted)]">{idx + 1}</td>
-                          <td className="px-2.5 py-1.5 font-mono text-[11px]">{row.nis || '-'}</td>
+                          <td className="px-2.5 py-1.5 font-mono text-xs">{row.nis || '-'}</td>
                           <td className="px-2.5 py-1.5 font-medium">{row.namaSiswa}</td>
                           <td className="px-2.5 py-1.5 text-right">{row.nilai}</td>
                           <td className="px-2.5 py-1.5 text-right">{row.remedialInput || '-'}</td>

@@ -30,8 +30,8 @@ class PresensiController extends Controller
         $total = (clone $baseQuery)->count();
 
         $rows = $baseQuery
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
+            ->orderBy('tanggal')
+            ->orderBy('id')
             ->offset($pg['offset'])
             ->limit($pg['perPage'])
             ->get();

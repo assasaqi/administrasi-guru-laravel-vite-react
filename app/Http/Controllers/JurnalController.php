@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Api;
+use App\Support\JurnalText;
 use App\Support\PeriodeAktif;
 use App\Support\RichText;
 use Illuminate\Http\JsonResponse;
@@ -32,8 +33,8 @@ class JurnalController extends Controller
 
         $total = (clone $baseQuery)->count();
         $rows = $baseQuery
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
+            ->orderBy('tanggal')
+            ->orderBy('id')
             ->offset($pg['offset'])
             ->limit($pg['perPage'])
             ->get();
@@ -55,9 +56,12 @@ class JurnalController extends Controller
         }
 
         $user = $request->user();
-        $bahan = $data['bahanAjar'] ?? [];
+        $bahan = array_map(
+            static fn ($item): string => JurnalText::rapikan((string) $item),
+            $data['bahanAjar'] ?? []
+        );
         if (! empty($data['bahanAjarLainnya'])) {
-            $bahan[] = $data['bahanAjarLainnya'];
+            $bahan[] = JurnalText::rapikan((string) $data['bahanAjarLainnya']);
         }
 
         $tidakHadir = Api::computeTidakHadir((int) ($data['totalSiswa'] ?? 0), (int) ($data['siswaHadir'] ?? 0));
@@ -70,16 +74,16 @@ class JurnalController extends Controller
             'mapel' => $data['mapel'] ?? '',
             'kelas' => $data['kelas'],
             'jam_ke' => implode(', ', $data['jamKe']),
-            'tujuan_pembelajaran' => RichText::sanitize($data['tujuanPembelajaran'], 10000),
+            'tujuan_pembelajaran' => JurnalText::rapikan(RichText::sanitize($data['tujuanPembelajaran'], 10000)),
             'bahan_ajar' => implode(', ', $bahan),
-            'lkpd' => $data['lkpd'] ?? '',
+            'lkpd' => JurnalText::rapikan((string) ($data['lkpd'] ?? '')),
             'tautan' => $data['tautan'] ?? '',
             'total_siswa' => (int) ($data['totalSiswa'] ?? 0),
             'siswa_hadir' => (int) ($data['siswaHadir'] ?? 0),
             'siswa_tidak_hadir' => $tidakHadir,
-            'daftar_tidak_hadir' => $data['daftarTidakHadir'],
+            'daftar_tidak_hadir' => JurnalText::rapikan((string) $data['daftarTidakHadir']),
             'status_keterlaksanaan' => $data['statusKeterlaksanaan'],
-            'catatan_khusus' => $data['catatanKhusus'] ?? '',
+            'catatan_khusus' => JurnalText::rapikan((string) ($data['catatanKhusus'] ?? '')),
             'created_at' => now(),
         ]);
 
@@ -103,9 +107,12 @@ class JurnalController extends Controller
         }
 
         $user = $request->user();
-        $bahan = $data['bahanAjar'] ?? [];
+        $bahan = array_map(
+            static fn ($item): string => JurnalText::rapikan((string) $item),
+            $data['bahanAjar'] ?? []
+        );
         if (! empty($data['bahanAjarLainnya'])) {
-            $bahan[] = $data['bahanAjarLainnya'];
+            $bahan[] = JurnalText::rapikan((string) $data['bahanAjarLainnya']);
         }
 
         $tidakHadir = Api::computeTidakHadir((int) ($data['totalSiswa'] ?? 0), (int) ($data['siswaHadir'] ?? 0));
@@ -118,16 +125,16 @@ class JurnalController extends Controller
                 'mapel' => ($data['mapel'] ?? '') ?: ($user->isAdmin() ? '-' : ($user->mapel ?: '-')),
                 'kelas' => $data['kelas'],
                 'jam_ke' => implode(', ', $data['jamKe']),
-                'tujuan_pembelajaran' => RichText::sanitize($data['tujuanPembelajaran'], 10000),
+                'tujuan_pembelajaran' => JurnalText::rapikan(RichText::sanitize($data['tujuanPembelajaran'], 10000)),
                 'bahan_ajar' => implode(', ', $bahan),
-                'lkpd' => $data['lkpd'] ?? '',
+                'lkpd' => JurnalText::rapikan((string) ($data['lkpd'] ?? '')),
                 'tautan' => $data['tautan'] ?? '',
                 'total_siswa' => (int) ($data['totalSiswa'] ?? 0),
                 'siswa_hadir' => (int) ($data['siswaHadir'] ?? 0),
                 'siswa_tidak_hadir' => $tidakHadir,
-                'daftar_tidak_hadir' => $data['daftarTidakHadir'],
+                'daftar_tidak_hadir' => JurnalText::rapikan((string) $data['daftarTidakHadir']),
                 'status_keterlaksanaan' => $data['statusKeterlaksanaan'],
-                'catatan_khusus' => $data['catatanKhusus'] ?? '',
+                'catatan_khusus' => JurnalText::rapikan((string) ($data['catatanKhusus'] ?? '')),
             ]);
 
         // MySQL mengembalikan 0 baris terdampak bila nilainya sama persis.

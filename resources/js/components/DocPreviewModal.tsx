@@ -5,11 +5,6 @@ import { hasDocContent } from '../lib/docTextFormat';
 import { RichDocContent } from './DocRichEditor';
 import { ModalDialog } from './ModalDialog';
 
-export interface PreviewMetaItem {
-  label: string;
-  value?: string | number | null;
-}
-
 export interface PreviewField {
   label: string;
   value?: string | number | null;
@@ -27,7 +22,6 @@ interface DocPreviewModalProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
-  meta?: PreviewMetaItem[];
   sections?: PreviewSection[];
   extraContent?: ReactNode;
   onEdit?: () => void;
@@ -40,7 +34,6 @@ export function DocPreviewModal({
   onClose,
   title,
   subtitle,
-  meta = [],
   sections = [],
   extraContent,
   onEdit,
@@ -66,23 +59,6 @@ export function DocPreviewModal({
       <div className="space-y-4">
         {subtitle ? (
           <p className="text-sm font-medium text-[var(--text-muted)]">{subtitle}</p>
-        ) : null}
-
-        {meta.length > 0 ? (
-          <dl className="grid grid-cols-1 gap-x-5 gap-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
-            {meta.map((item) => (
-              <div key={item.label} className="min-w-0">
-                <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  {item.label}
-                </dt>
-                <dd className="mt-0.5 break-words font-medium text-[var(--text)]">
-                  {item.value !== undefined && item.value !== null && String(item.value).trim() !== ''
-                    ? String(item.value)
-                    : '-'}
-                </dd>
-              </div>
-            ))}
-          </dl>
         ) : null}
 
         {sections.map((section, sIdx) => {
@@ -139,7 +115,7 @@ export function DocPreviewModal({
 
         {extraContent}
 
-        <div className="form-actions">
+        <div className="form-actions sticky -bottom-4 z-10 bg-[var(--surface)]/95 pb-4 backdrop-blur-sm sm:-bottom-6 sm:pb-6">
           <button
             type="button"
             onClick={onClose}

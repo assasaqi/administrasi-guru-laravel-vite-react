@@ -495,7 +495,7 @@ export function KalenderView({
               className={`font-semibold ${
                 compactPrint
                   ? `py-[1px] text-[6.5pt] ${wIdx === 6 ? 'text-red-700' : 'text-black'}`
-                  : `py-0.5 text-[0.5rem] sm:py-1 sm:text-[0.68rem] ${wIdx === 6 ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]'}`
+                  : `whitespace-nowrap py-0.5 text-[0.625rem] tracking-[-0.02em] sm:py-1 sm:text-[0.68rem] ${wIdx === 6 ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]'}`
               }`}
             >
               {w}
@@ -691,7 +691,7 @@ export function KalenderView({
 
         {viewMode === 'year' ? (
           <>
-          <div className="no-print grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(245px,1fr))] sm:gap-4">
+          <div className="no-print grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(245px,1fr))] sm:gap-4">
             {period.months.map((mIdx) => renderMonthCard(mIdx, false))}
           </div>
           <div className="print-only space-y-1.5">
@@ -848,17 +848,6 @@ export function KalenderView({
         onClose={() => setPreviewItem(null)}
         title={previewItem?.judul || 'Detail Agenda Kalender'}
         subtitle={`Kalender Pendidikan · ${filterTp}`}
-        meta={
-          previewItem
-            ? [
-                {
-                  label: 'Tanggal',
-                  value: formatRange(previewItem.tanggalMulai, previewItem.tanggalSelesai),
-                },
-                { label: 'Kategori', value: previewItem.kategori || '-' },
-              ]
-            : []
-        }
         sections={
           previewItem
             ? [
@@ -1310,37 +1299,6 @@ export function RpeView({ user }: { user: UserSession }) {
           title="Rincian Pekan Efektif (RPE)"
           subtitle={`Tahun Pelajaran ${filterTp} — Semester ${filterSem}`}
         />
-        <div className="no-print mb-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-4">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4">
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Madrasah
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{profil?.namaMadrasah || '-'}</dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Guru / Mata Pelajaran
-              </dt>
-              <dd className="font-medium text-[var(--text)]">
-                {user.nama}
-                {user.mapel ? ` — ${user.mapel}` : ''}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Tahun Pelajaran
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{filterTp}</dd>
-            </div>
-            <div>
-              <dt className="text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Semester
-              </dt>
-              <dd className="font-medium text-[var(--text)]">{filterSem}</dd>
-            </div>
-          </dl>
-        </div>
         <div className="print-only">
           <DocIdentity
             rows={[
@@ -1737,19 +1695,6 @@ export function RpeView({ user }: { user: UserSession }) {
         onClose={() => setPreviewItem(null)}
         title={previewItem ? `Rincian Pekan Efektif — ${previewItem.bulan}` : 'Detail RPE'}
         subtitle={`${filterTp} · Semester ${filterSem} · ${Math.max(1, jpPerPekan)} JP/pekan`}
-        meta={
-          previewItem
-            ? [
-                { label: 'Bulan', value: previewItem.bulan },
-                { label: 'Jumlah Pekan', value: `${previewItem.jumlahPekan} pekan` },
-                { label: 'Pekan Tidak Efektif', value: `${previewItem.pekanTidakEfektif} pekan` },
-                {
-                  label: 'Pekan & JP Efektif',
-                  value: `${previewItem.pekanEfektif} pekan (${previewItem.pekanEfektif * Math.max(1, jpPerPekan)} JP)`,
-                },
-              ]
-            : []
-        }
         sections={
           previewItem
             ? [
@@ -2580,16 +2525,6 @@ export function DokumenModuleView({
           previewItem
             ? `Kelas ${previewItem.kelas || '-'} · ${previewItem.semester || '-'} · ${previewItem.tahun || '-'}`
             : undefined
-        }
-        meta={
-          previewItem
-            ? [
-                { label: 'Jenis Dokumen', value: previewItem.jenis || '-' },
-                { label: 'Kelas / Fase', value: previewItem.kelas || '-' },
-                { label: 'Semester', value: previewItem.semester || '-' },
-                { label: 'Tahun Pelajaran', value: previewItem.tahun || '-' },
-              ]
-            : []
         }
         sections={
           previewItem

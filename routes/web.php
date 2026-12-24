@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\DaftarGuruController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\GuruAccountController;
@@ -183,6 +184,14 @@ Route::prefix('api')->middleware(['auth', 'active'])->group(function () {
         Route::put('/jadwal/{id}', [JadwalController::class, 'updateAdmin']);
         Route::delete('/jadwal/{id}', [JadwalController::class, 'destroyAdmin']);
         Route::put('/jam-belajar', [JadwalController::class, 'updateJamBelajar']);
+
+        Route::get('/backup', [BackupController::class, 'index']);
+        Route::post('/backup', [BackupController::class, 'store']);
+        Route::post('/backup/restore', [BackupController::class, 'restore']);
+        Route::post('/backup/restore-chunk', [BackupController::class, 'restoreChunk']);
+        Route::post('/backup/restore-chunked', [BackupController::class, 'restoreChunked']);
+        Route::get('/backup/{filename}/download', [BackupController::class, 'download']);
+        Route::delete('/backup/{filename}', [BackupController::class, 'destroy']);
     });
 });
 

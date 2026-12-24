@@ -50,12 +50,14 @@ class PerangkatController extends Controller
     {
         $data = $this->identity($request);
         $data += $request->validate([
+            'id' => ['nullable', 'integer', 'min:1'],
             'judul' => ['nullable', 'string', 'max:200'],
             'data' => ['required', 'array'],
         ], [
             'data.required' => 'Isi dokumen wajib diisi.',
         ]);
 
+        $docId = isset($data['id']) ? (int) $data['id'] : null;
         $judul = $data['jenis'] === 'modul' ? trim((string) ($data['judul'] ?? '')) : '';
         if ($data['jenis'] === 'modul' && $judul === '') {
             return response()->json([
@@ -74,39 +76,88 @@ class PerangkatController extends Controller
         }
 
         $user = $request->user();
-        $existing = DB::table('perangkat_dokumen')
-            ->where('user_id', $user->id)
-            ->where('jenis', $data['jenis'])
-            ->where('tahun_pelajaran', $data['tahunPelajaran'])
-            ->where('semester', $data['semester'])
-            ->where('mapel', $data['mapel'])
-            ->where('kelas', $data['kelas'])
-            ->where('judul', $judul)
-            ->first();
 
-        if ($existing) {
+        if ($docId !== null) {
+            $existing = DB::table('perangkat_dokumen')
+                ->where('id', $docId)
+                ->where('user_id', $user->id)
+                ->where('jenis', $data['jenis'])
+                ->first();
+
+            if (! $existing) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Dokumen tidak ditemukan.',
+                ], 404);
+            }
+
+            if ($data['jenis'] === 'modul') {
+                $duplicate = DB::table('perangkat_dokumen')
+                    ->where('user_id', $user->id)
+                    ->where('jenis', $data['jenis'])
+                    ->where('tahun_pelajaran', $data['tahunPelajaran'])
+                    ->where('semester', $data['semester'])
+                    ->where('mapel', $data['mapel'])
+                    ->where('kelas', $data['kelas'])
+                    ->where('judul', $judul)
+                    ->where('id', '!=', $docId)
+                    ->exists();
+
+                if ($duplicate) {
+                    return response()->json([
+                        'ok' => false,
+                        'message' => 'Topik / judul modul sudah digunakan oleh modul lain.',
+                    ], 422);
+                }
+            }
+
             DB::table('perangkat_dokumen')->where('id', $existing->id)->update([
                 'nama_guru' => (string) $user->nama,
-                'fase' => 'D',
+                'tahun_pelajaran' => $data['tahunPelajaran'],
+                'semester' => $data['semester'],
+                'mapel' => $data['mapel'],
+                'kelas' => $data['kelas'],
+                'fase' => (string) ($existing->fase ?: 'D'),
+                'judul' => $judul,
                 'data' => $encoded,
                 'updated_at' => now(),
             ]);
             $id = (int) $existing->id;
         } else {
-            $id = DB::table('perangkat_dokumen')->insertGetId([
-                'user_id' => $user->id,
-                'nama_guru' => (string) $user->nama,
-                'jenis' => $data['jenis'],
-                'tahun_pelajaran' => $data['tahunPelajaran'],
-                'semester' => $data['semester'],
-                'mapel' => $data['mapel'],
-                'kelas' => $data['kelas'],
-                'fase' => 'D',
-                'judul' => $judul,
-                'data' => $encoded,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            $existing = DB::table('perangkat_dokumen')
+                ->where('user_id', $user->id)
+                ->where('jenis', $data['jenis'])
+                ->where('tahun_pelajaran', $data['tahunPelajaran'])
+                ->where('semester', $data['semester'])
+                ->where('mapel', $data['mapel'])
+                ->where('kelas', $data['kelas'])
+                ->where('judul', $judul)
+                ->first();
+
+            if ($existing) {
+                DB::table('perangkat_dokumen')->where('id', $existing->id)->update([
+                    'nama_guru' => (string) $user->nama,
+                    'fase' => (string) ($existing->fase ?: 'D'),
+                    'data' => $encoded,
+                    'updated_at' => now(),
+                ]);
+                $id = (int) $existing->id;
+            } else {
+                $id = DB::table('perangkat_dokumen')->insertGetId([
+                    'user_id' => $user->id,
+                    'nama_guru' => (string) $user->nama,
+                    'jenis' => $data['jenis'],
+                    'tahun_pelajaran' => $data['tahunPelajaran'],
+                    'semester' => $data['semester'],
+                    'mapel' => $data['mapel'],
+                    'kelas' => $data['kelas'],
+                    'fase' => 'D',
+                    'judul' => $judul,
+                    'data' => $encoded,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
         }
 
         return response()->json([

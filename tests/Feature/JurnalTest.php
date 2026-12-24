@@ -109,4 +109,39 @@ class JurnalTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['tautan']);
     }
+
+    public function test_jurnal_merapikan_simbol_tidak_standar_pada_isi_jurnal(): void
+    {
+        $owner = $this->guru('jurnal-simbol');
+        $this->actingAs($owner);
+
+        $payload = $this->payload(
+            '[Bab 1 · Pertemuan 2] Peserta didik mampu menjelaskan teks — dengan baik.'
+        );
+        $payload['lkpd'] = 'LKPD Bab 1–3';
+        $payload['catatanKhusus'] = 'Materi 23 Nov–5 Des · selesai.';
+
+        $id = $this->postJson('/api/jurnal', $payload)
+            ->assertStatus(201)
+            ->json('id');
+
+        $row = \Illuminate\Support\Facades\DB::table('jurnal_kbm')->find($id);
+
+        $this->assertSame(
+            'Bab 1, Pertemuan 2: Peserta didik mampu menjelaskan teks - dengan baik.',
+            $row->tujuan_pembelajaran
+        );
+        $this->assertSame('LKPD Bab 1-3', $row->lkpd);
+        $this->assertSame('Materi 23 Nov-5 Des - selesai.', $row->catatan_khusus);
+
+        // Update juga dibersihkan dengan aturan yang sama.
+        $payload['tujuanPembelajaran'] = '[Evaluasi Semester Ganjil] Pembahasan soal ASAS Gasal.';
+        $this->putJson("/api/jurnal/{$id}", $payload)->assertOk();
+
+        $row = \Illuminate\Support\Facades\DB::table('jurnal_kbm')->find($id);
+        $this->assertSame(
+            'Evaluasi Semester Ganjil: Pembahasan soal ASAS Gasal.',
+            $row->tujuan_pembelajaran
+        );
+    }
 }

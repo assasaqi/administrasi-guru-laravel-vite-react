@@ -27,6 +27,7 @@ class KalenderController extends Controller
                 });
             })
             ->orderBy('k.tanggal_mulai')
+            ->orderBy('k.id')
             ->get();
 
         $items = $rows->map(fn ($row) => [

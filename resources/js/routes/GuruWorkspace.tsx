@@ -268,6 +268,7 @@ function JadwalGuruView({ user }: { user: UserSession }) {
   });
   const [view, setView] = useQueryTab('jadwal_tab', 'daftar', JADWAL_VIEW_VALUES);
   const [search, setSearch] = useState('');
+  const [kelasFilter, setKelasFilter] = useState('');
 
   const items = useMemo(() => {
     const dayOrder = new Map<string, number>(HARI_OPTIONS.map((day, idx) => [day, idx]));
@@ -278,6 +279,12 @@ function JadwalGuruView({ user }: { user: UserSession }) {
       return firstJam(a) - firstJam(b);
     });
   }, [jadwalQuery.data]);
+
+  const kelasOptions = useMemo(
+    () => Array.from(new Set(items.map((item) => item.kelas))).sort((a, b) => a.localeCompare(b)),
+    [items],
+  );
+  const activeKelas = kelasFilter || kelasOptions[0] || '';
 
   const cols = useMemo<ColumnDef<JadwalItem, unknown>[]>(
     () => [
@@ -355,6 +362,20 @@ function JadwalGuruView({ user }: { user: UserSession }) {
         </div>
 
         <div className="action-row-scroll max-sm:mx-auto">
+          {view === 'kalender' && kelasOptions.length > 1 ? (
+            <select
+              aria-label="Filter kelas"
+              value={activeKelas}
+              onChange={(e) => setKelasFilter(e.target.value)}
+              className="min-h-[46px] rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-4 text-xs font-semibold text-[var(--text)]"
+            >
+              {kelasOptions.map((kelas) => (
+                <option key={kelas} value={kelas}>
+                  {kelas}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <button
             type="button"
             onClick={() => window.print()}
@@ -434,7 +455,7 @@ function JadwalGuruView({ user }: { user: UserSession }) {
               emptyMessage="Belum ada jadwal mengajar tersimpan."
             />
           ) : (
-            <JadwalMingguan items={items} />
+            <JadwalMingguan items={items} kelasFilter={kelasFilter} />
           )}
         </div>
       </section>
@@ -970,16 +991,6 @@ function JurnalView({ user }: { user: UserSession }) {
           previewItem
             ? `${previewItem.tanggal} · Jam ${previewItem.jamKe || '-'} · ${tahun} Semester ${semester}`
             : undefined
-        }
-        meta={
-          previewItem
-            ? [
-                { label: 'Tanggal', value: previewItem.tanggal },
-                { label: 'Kelas', value: previewItem.kelas },
-                { label: 'Jam Pelajaran', value: previewItem.jamKe || '-' },
-                { label: 'Status KBM', value: previewItem.statusKeterlaksanaan || '-' },
-              ]
-            : []
         }
         sections={
           previewItem

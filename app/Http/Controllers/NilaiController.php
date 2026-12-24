@@ -41,7 +41,9 @@ class NilaiController extends Controller
 
         $total = (clone $baseQuery)->count();
         $rows = $baseQuery
-            ->orderByDesc('id')
+            ->orderBy('kelas')
+            ->orderBy('tanggal')
+            ->orderBy('id')
             ->offset($pg['offset'])
             ->limit($pg['perPage'])
             ->get();
@@ -150,7 +152,7 @@ class NilaiController extends Controller
             $query->where('mapel', $mapel);
         }
 
-        $assessmentRows = $query->orderBy('tanggal')->orderBy('id')->get();
+        $assessmentRows = $query->orderBy('kelas')->orderBy('tanggal')->orderBy('id')->get();
         $effectiveKelas = $kelas !== '' ? $kelas : (string) ($assessmentRows->first()->kelas ?? '');
 
         if ($assessmentRows->isEmpty() && $effectiveKelas === '') {

@@ -23,6 +23,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
+  enhanceDocReadView,
   hasDocContent,
   normalizeDocHtml,
   plainTextToDocHtml,
@@ -623,6 +624,7 @@ export function DocRichField({
       aria-multiline="true"
       aria-labelledby={labelId}
       contentEditable
+      dir="auto"
       suppressContentEditableWarning
       data-empty={empty ? 'true' : undefined}
       data-placeholder={placeholder}
@@ -669,14 +671,22 @@ export function RichDocContent({
   useEffect(() => {
     const el = containerRef.current;
     if (!el || empty) return;
-    void safeSetDocHTML(el, toDocHtml(value));
+    let cancelled = false;
+    void safeSetDocHTML(el, toDocHtml(value)).then(() => {
+      if (!cancelled && containerRef.current === el) {
+        enhanceDocReadView(el);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [value, empty]);
 
   if (empty) {
     return fallback ? <span className={className}>{fallback}</span> : null;
   }
 
-  return <div ref={containerRef} className={`doc-rich-content ${className}`.trim()} />;
+  return <div ref={containerRef} dir="auto" className={`doc-rich-content ${className}`.trim()} />;
 }
 
 /* ------------------------------------------------------------------ */

@@ -37,6 +37,7 @@ import { useNavigate } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo, useState, type FormEvent } from 'react';
 import { AdminJadwalView } from '../components/AdminJadwalView';
+import { BackupRestoreView } from '../components/BackupRestoreView';
 import {
   MuridAlumniView,
   MuridNaikKelasView,
@@ -83,7 +84,8 @@ export type AdminTab =
   | 'lembaga_pengaturan'
   | 'lembaga_mapel'
   | 'lembaga_kelas'
-  | 'pengaturan';
+  | 'pengaturan'
+  | 'backup';
 
 const BULAN_ID = [
   'Januari',
@@ -979,6 +981,10 @@ export function AdminWorkspace({
 
   if (tab === 'pengaturan') {
     return <SettingsView user={user} onLogout={onLogout} />;
+  }
+
+  if (tab === 'backup') {
+    return <BackupRestoreView />;
   }
 
   return (
@@ -2138,14 +2144,18 @@ export function AdminWorkspace({
         onClose={() => setPreviewAkun(null)}
         title={previewAkun?.nama || 'Detail Akun'}
         subtitle={previewAkun ? `@${previewAkun.username} · ${USER_ROLE_LABELS[previewAkun.role]}` : undefined}
-        meta={
+        sections={
           previewAkun
             ? [
-                { label: 'Username', value: previewAkun.username },
-                { label: 'Nama', value: previewAkun.nama },
-                { label: 'Peran', value: USER_ROLE_LABELS[previewAkun.role] },
-                { label: 'Status', value: previewAkun.status },
-                { label: 'Mata Pelajaran', value: previewAkun.mapel || '-' },
+                {
+                  fields: [
+                    { label: 'Username', value: previewAkun.username },
+                    { label: 'Nama', value: previewAkun.nama },
+                    { label: 'Peran', value: USER_ROLE_LABELS[previewAkun.role] },
+                    { label: 'Status', value: previewAkun.status },
+                    { label: 'Mata Pelajaran', value: previewAkun.mapel || '-' },
+                  ],
+                },
               ]
             : []
         }
@@ -2169,24 +2179,28 @@ export function AdminWorkspace({
             ? `NUPTK/NIK: ${previewDaftarGuru.nuptkNik || '-'}${previewDaftarGuru.waliKelas ? ` · Wali Kelas ${previewDaftarGuru.waliKelas}` : ''}`
             : undefined
         }
-        meta={
+        sections={
           previewDaftarGuru
             ? [
-                { label: 'NUPTK / NIK', value: previewDaftarGuru.nuptkNik || '-' },
-                { label: 'NIP', value: previewDaftarGuru.nip || '-' },
-                { label: 'Jenis Kelamin', value: previewDaftarGuru.jk || '-' },
-                { label: 'Pendidikan', value: previewDaftarGuru.pendidikan || '-' },
-                { label: 'Wali Kelas', value: previewDaftarGuru.waliKelas || '-' },
                 {
-                  label: 'JTM',
-                  value: `${jtmByTeacher.get(previewDaftarGuru.nama.trim().toLowerCase()) ?? 0} JP`,
-                },
-                {
-                  label: 'Tempat, Tanggal Lahir',
-                  value:
-                    [previewDaftarGuru.tempatLahir, previewDaftarGuru.tanggalLahir]
-                      .filter(Boolean)
-                      .join(', ') || '-',
+                  fields: [
+                    { label: 'NUPTK / NIK', value: previewDaftarGuru.nuptkNik || '-' },
+                    { label: 'NIP', value: previewDaftarGuru.nip || '-' },
+                    { label: 'Jenis Kelamin', value: previewDaftarGuru.jk || '-' },
+                    { label: 'Pendidikan', value: previewDaftarGuru.pendidikan || '-' },
+                    { label: 'Wali Kelas', value: previewDaftarGuru.waliKelas || '-' },
+                    {
+                      label: 'JTM',
+                      value: `${jtmByTeacher.get(previewDaftarGuru.nama.trim().toLowerCase()) ?? 0} JP`,
+                    },
+                    {
+                      label: 'Tempat, Tanggal Lahir',
+                      value:
+                        [previewDaftarGuru.tempatLahir, previewDaftarGuru.tanggalLahir]
+                          .filter(Boolean)
+                          .join(', ') || '-',
+                    },
+                  ],
                 },
               ]
             : []
@@ -2202,20 +2216,27 @@ export function AdminWorkspace({
         subtitle={
           previewSiswa ? `Kelas ${previewSiswa.kelas || '-'} · Status ${previewSiswa.status}` : undefined
         }
-        meta={
+        sections={
           previewSiswa
             ? [
-                { label: 'NIS', value: previewSiswa.nis || '-' },
-                { label: 'NISN', value: previewSiswa.nisn || '-' },
-                { label: 'Kelas', value: previewSiswa.kelas || '-' },
-                { label: 'Jenis Kelamin', value: previewSiswa.jk === 'P' ? 'Perempuan (P)' : 'Laki-laki (L)' },
-                { label: 'Status', value: previewSiswa.status },
                 {
-                  label: 'Tempat, Tanggal Lahir',
-                  value:
-                    [previewSiswa.tempatLahir, previewSiswa.tanggalLahir]
-                      .filter(Boolean)
-                      .join(', ') || '-',
+                  fields: [
+                    { label: 'NIS', value: previewSiswa.nis || '-' },
+                    { label: 'NISN', value: previewSiswa.nisn || '-' },
+                    { label: 'Kelas', value: previewSiswa.kelas || '-' },
+                    {
+                      label: 'Jenis Kelamin',
+                      value: previewSiswa.jk === 'P' ? 'Perempuan (P)' : 'Laki-laki (L)',
+                    },
+                    { label: 'Status', value: previewSiswa.status },
+                    {
+                      label: 'Tempat, Tanggal Lahir',
+                      value:
+                        [previewSiswa.tempatLahir, previewSiswa.tanggalLahir]
+                          .filter(Boolean)
+                          .join(', ') || '-',
+                    },
+                  ],
                 },
               ]
             : []

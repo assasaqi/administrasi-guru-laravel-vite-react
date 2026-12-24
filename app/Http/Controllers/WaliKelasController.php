@@ -92,8 +92,8 @@ class WaliKelasController extends Controller
         $meetings = DB::table('presensi_siswa')
             ->select(['id', 'tanggal', 'mapel', 'nama_guru', 'jam_ke', 'total', 'hadir', 'sakit', 'izin', 'alpa', 'keterangan'])
             ->where('kelas', $kelas)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
+            ->orderBy('tanggal')
+            ->orderBy('id')
             ->get()
             ->map(fn ($row) => [
                 'id' => (int) $row->id,
@@ -308,8 +308,8 @@ class WaliKelasController extends Controller
         // --- Catatan bimbingan wali kelas ---
         $catatanRows = DB::table('catatan_wali_kelas')
             ->where('kelas', $kelas)
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id')
+            ->orderBy('tanggal')
+            ->orderBy('id')
             ->get();
         $catatan = $catatanRows->map(fn ($row) => $this->catatanPayload($row))->all();
 

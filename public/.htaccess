@@ -35,3 +35,12 @@
         Header set Cache-Control "no-cache, no-store, must-revalidate"
     </Files>
 </IfModule>
+
+# Batas unggah restore backup (hanya berlaku bila PHP berjalan sebagai mod_php).
+<IfModule mod_php.c>
+    php_value upload_max_filesize 256M
+    php_value post_max_size 256M
+    php_value memory_limit 256M
+    php_value max_execution_time 300
+    php_value max_input_time 300
+</IfModule>

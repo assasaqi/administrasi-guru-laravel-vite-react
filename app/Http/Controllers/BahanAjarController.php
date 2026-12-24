@@ -28,7 +28,8 @@ class BahanAjarController extends Controller
 
         $rows = $baseQuery
             ->select(['id', 'nama_guru', 'mapel', 'kelas', 'tahun_pelajaran', 'semester', 'judul', 'jenis', 'tautan', 'keterangan', 'data'])
-            ->orderByDesc('id')
+            ->orderBy('kelas')
+            ->orderBy('id')
             ->offset($pg['offset'])
             ->limit($pg['perPage'])
             ->get();

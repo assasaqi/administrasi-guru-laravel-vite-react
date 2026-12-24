@@ -186,7 +186,7 @@ class SiswaController extends Controller
                 'r.created_at',
                 'u.nama as actor_nama',
             ])
-            ->orderByDesc('r.id')
+            ->orderBy('r.id')
             ->offset($pg['offset'])
             ->limit($pg['perPage'])
             ->get();

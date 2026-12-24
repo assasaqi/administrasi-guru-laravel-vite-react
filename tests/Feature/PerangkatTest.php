@@ -167,6 +167,31 @@ class PerangkatTest extends TestCase
         $this->assertArrayNotHasKey('kolomAsing', $items[0]['data']);
     }
 
+    public function test_edit_judul_modul_dengan_id_memperbarui_baris_lama_tanpa_duplikat(): void
+    {
+        $this->actingAs($this->guru());
+
+        $firstId = $this->putJson('/api/perangkat', [
+            ...$this->identity(['jenis' => 'modul']),
+            'judul' => 'Bab 1: Judul Lama',
+            'data' => ['alokasiWaktu' => '4 JP', 'tujuanPembelajaran' => 'Tujuan awal'],
+        ])->assertStatus(201)->json('id');
+
+        $secondId = $this->putJson('/api/perangkat', [
+            ...$this->identity(['jenis' => 'modul']),
+            'id' => $firstId,
+            'judul' => 'Bab 1: Judul Baru',
+            'data' => ['alokasiWaktu' => '6 JP', 'tujuanPembelajaran' => 'Tujuan revisi'],
+        ])->assertOk()->json('id');
+
+        $this->assertSame($firstId, $secondId);
+        $this->assertSame(1, DB::table('perangkat_dokumen')->where('jenis', 'modul')->count());
+
+        $items = $this->getJson($this->endpoint(['jenis' => 'modul']))->json('items');
+        $this->assertSame('Bab 1: Judul Baru', $items[0]['judul']);
+        $this->assertSame('6 JP', $items[0]['data']['alokasiWaktu']);
+    }
+
     public function test_dokumen_hanya_bisa_dihapus_pemiliknya(): void
     {
         $owner = $this->guru('pemilik-dokumen');

@@ -5,16 +5,16 @@
   KELAS_OPTIONS,
   safeHttpUrl,
   type BahanAjarItem,
+  type KalenderItem,
   type LkpdItem,
   type PresensiSummaryItem,
   type UserSession,
 } from '@madrasah/shared';
-import { CircleNotch, Eye, Link as LinkIcon, MagnifyingGlass, PencilSimple, Plus, Printer, Sparkle, Trash, UserPlus } from '@phosphor-icons/react';
+import { CircleNotch, Eye, Link as LinkIcon, MagnifyingGlass, PencilSimple, Plus, Printer, Trash, UserPlus } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../lib/api';
-import { hasDocContent } from '../lib/docTextFormat';
 import { useJadwalGuru, useKelasOptions, usePeriodeFilter, withCurrentOption } from '../lib/useLembagaData';
 import { useQueryTab } from '../lib/useQueryTab';
 import { useConfirm } from './ConfirmDialog';
@@ -25,7 +25,7 @@ import { DocFormatToolbar, DocRichField, useRichMultiForm } from './DocRichEdito
 import { FileUploadField } from './FileUploadField';
 import { ModalDialog } from './ModalDialog';
 import { PeriodeFilterSelects, PrintKop, PrintSignature } from './PerangkatShared';
-import { BahanAjarDocument, DocIdentity, LkpdDocument } from './PelaksanaanShared';
+import { BahanAjarDocument, BahanAjarListDocument, DocIdentity, LkpdDocument, LkpdListDocument } from './PelaksanaanShared';
 import { TableRowActions } from './TableRowActions';
 
 function todayIso(): string {
@@ -61,6 +61,18 @@ const STATUS_ACTIVE_CLASS = {
 
 const PRESENSI_TAB_VALUES = ['input', 'riwayat'] as const;
 const PENGATURAN_TAB_VALUES = ['profil', 'keamanan'] as const;
+
+/** Agenda kalender yang menandai hari libur / tanggal merah (termasuk libur semester). */
+function isHolidayKalenderItem(item: KalenderItem): boolean {
+  const kategori = (item.kategori || '').toLowerCase();
+  const judul = (item.judul || '').toLowerCase();
+  return (
+    kategori.includes('libur') ||
+    kategori.includes('cuti') ||
+    judul.includes('libur') ||
+    judul.includes('tanggal merah')
+  );
+}
 
 export function PresensiSiswaView({ user }: { user: UserSession }) {
   const qc = useQueryClient();
@@ -112,10 +124,33 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
     queryFn: () => api.listPresensi({ tahunPelajaran: tahun, semester }),
     enabled: isLoaded,
   });
+  const kalenderQuery = useQuery({
+    queryKey: ['kalender'],
+    queryFn: () => api.listKalender(),
+    enabled: isLoaded,
+    staleTime: 5 * 60 * 1000,
+  });
 
   const students = siswaQuery.data?.items ?? [];
 
+  const holidayInfo = useMemo(() => {
+    if (!tanggal) return { isHoliday: false, label: '' };
+    const items = kalenderQuery.data?.items ?? [];
+    const event = items.find((item) => {
+      const mulai = item.tanggalMulai;
+      const selesai = item.tanggalSelesai || mulai;
+      return Boolean(mulai) && tanggal >= mulai && tanggal <= selesai && isHolidayKalenderItem(item);
+    });
+    if (event) return { isHoliday: true, label: event.judul || 'Hari Libur' };
+    const day = new Date(`${tanggal}T00:00:00`).getDay();
+    if (day === 0) return { isHoliday: true, label: 'Hari Minggu' };
+    return { isHoliday: false, label: '' };
+  }, [tanggal, kalenderQuery.data]);
+  const isHolidayDate = holidayInfo.isHoliday;
+  const isCalendarLoading = kalenderQuery.isLoading;
+
   const presensiStats = useMemo(() => {
+    if (isHolidayDate) return { total: 0, hadir: 0, sakit: 0, izin: 0, alpa: 0 };
     let hadir = 0;
     let sakit = 0;
     let izin = 0;
@@ -128,7 +163,7 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
       else if (code === 'A') alpa++;
     }
     return { total: students.length, hadir, sakit, izin, alpa };
-  }, [students, statuses]);
+  }, [students, statuses, isHolidayDate]);
 
   useEffect(() => {
     if (editingId !== null) return;
@@ -330,27 +365,9 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
     setStatuses((prev) => ({ ...prev, [id]: { status, catatan } }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="no-print">
         <h1 className="text-[13px] font-medium">Daftar Hadir (Presensi) Siswa</h1>
-      </div>
-
-      <div className="no-print grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
-        {[
-          { label: 'Total Siswa', val: presensiStats.total, tone: 'text-[var(--primary)]' },
-          { label: 'Hadir', val: presensiStats.hadir, tone: 'text-[var(--success)]' },
-          { label: 'Sakit', val: presensiStats.sakit, tone: 'text-fern-700' },
-          { label: 'Izin', val: presensiStats.izin, tone: 'text-[var(--primary)]' },
-          { label: 'Alpa', val: presensiStats.alpa, tone: 'text-[var(--danger)]' },
-        ].map((s) => (
-          <div
-            key={s.label}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-2 shadow-[var(--shadow)] sm:rounded-2xl sm:p-4"
-          >
-            <div className="text-[9px] leading-tight text-[var(--text-muted)] sm:text-xs">{s.label}</div>
-            <div className={`mt-0.5 text-base font-semibold sm:mt-1 sm:text-2xl ${s.tone}`}>{s.val}</div>
-          </div>
-        ))}
       </div>
 
       <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
@@ -398,12 +415,29 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
             Riwayat Rekap Presensi Kelas ({historyQuery.data?.items.length ?? 0})
           </button>
           </div>
+          {activeTab === 'riwayat' ? (
+            <search className="relative w-full sm:w-64">
+              <MagnifyingGlass
+                size={16}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+              />
+              <input
+                type="search"
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                placeholder="Cari presensi..."
+                aria-label="Cari presensi..."
+                className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] pl-9 pr-3 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20"
+              />
+            </search>
+          ) : null}
         </div>
         <div className="action-row-scroll max-sm:mx-auto">
           {activeTab === 'input' ? (
             <button
               type="button"
-              disabled={students.length === 0}
+              disabled={students.length === 0 || isHolidayDate || isCalendarLoading}
               onClick={() => {
                 const allH: Record<number, { status: 'H' | 'S' | 'I' | 'A'; catatan: string }> = {};
                 for (const s of students) allH[s.id] = { status: 'H', catatan: '' };
@@ -417,7 +451,7 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
           <button
             type="button"
             onClick={() => window.print()}
-            disabled={students.length === 0}
+            disabled={students.length === 0 || isHolidayDate || isCalendarLoading}
             className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
           >
             <Printer size={16} aria-hidden="true" />
@@ -450,14 +484,16 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
                 status: s.status,
                 catatan: s.catatan,
               }))
-            : students.map((s) => ({
-                id: s.id,
-                nis: s.nis,
-                nama: s.nama,
-                jk: s.jk,
-                status: statuses[s.id]?.status ?? 'H',
-                catatan: statuses[s.id]?.catatan ?? '',
-              }));
+            : isHolidayDate || isCalendarLoading
+              ? []
+              : students.map((s) => ({
+                  id: s.id,
+                  nis: s.nis,
+                  nama: s.nama,
+                  jk: s.jk,
+                  status: statuses[s.id]?.status ?? 'H',
+                  catatan: statuses[s.id]?.catatan ?? '',
+                }));
           const printStats = {
             total: printRows.length,
             hadir: printRows.filter((r) => r.status === 'H').length,
@@ -500,7 +536,9 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
                   {printRows.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="border border-black px-2 py-3 text-center">
-                        Belum ada data siswa.
+                        {isHolidayDate
+                          ? 'Tidak ada daftar hadir siswa pada hari libur / tanggal merah.'
+                          : 'Belum ada data siswa.'}
                       </td>
                     </tr>
                   ) : (
@@ -553,22 +591,24 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
       ) : null}
 
       <section className="no-print rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)] space-y-4">
-        {activeTab === 'riwayat' ? (
-          <search className="relative mb-3 w-full sm:w-64">
-            <MagnifyingGlass
-              size={16}
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-            />
-            <input
-              type="search"
-              value={historySearch}
-              onChange={(e) => setHistorySearch(e.target.value)}
-              placeholder="Cari presensi..."
-              aria-label="Cari presensi..."
-              className="w-full min-h-[38px] rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] pl-9 pr-3 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20"
-            />
-          </search>
+        {activeTab === 'input' ? (
+          <div className="no-print grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
+            {[
+              { label: 'Total Siswa', val: presensiStats.total, tone: 'text-[var(--primary)]' },
+              { label: 'Hadir', val: presensiStats.hadir, tone: 'text-[var(--success)]' },
+              { label: 'Sakit', val: presensiStats.sakit, tone: 'text-fern-700' },
+              { label: 'Izin', val: presensiStats.izin, tone: 'text-[var(--primary)]' },
+              { label: 'Alpa', val: presensiStats.alpa, tone: 'text-[var(--danger)]' },
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)]/30 p-2 sm:p-3.5"
+              >
+                <div className="text-[9px] leading-tight text-[var(--text-muted)] sm:text-xs">{s.label}</div>
+                <div className={`mt-0.5 text-base font-semibold sm:mt-1 sm:text-2xl ${s.tone}`}>{s.val}</div>
+              </div>
+            ))}
+          </div>
         ) : null}
 
         {activeTab === 'input' ? (
@@ -614,6 +654,25 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
           </label>
         </div>
 
+        {isCalendarLoading ? (
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-subtle)] px-4 py-6 text-sm text-[var(--text-muted)]">
+            <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+            <span>Memeriksa kalender pendidikan...</span>
+          </div>
+        ) : isHolidayDate ? (
+          <div
+            role="status"
+            className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-4 py-6 text-center text-sm text-[var(--danger)]"
+          >
+            <p className="font-semibold">
+              Tanggal {formatTanggalIndo(tanggal)} adalah hari libur / tanggal merah
+              {holidayInfo.label ? ` — ${holidayInfo.label}` : ''}.
+            </p>
+            <p className="mt-1 text-xs">
+              Siswa tidak ditampilkan dan daftar hadir tidak dapat diisi pada hari libur atau tanggal merah.
+            </p>
+          </div>
+        ) : (
         <div
           tabIndex={0}
           role="region"
@@ -689,6 +748,7 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
             </tbody>
           </table>
         </div>
+        )}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
           {editingId !== null ? (
@@ -702,7 +762,7 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
           ) : null}
           <button
             type="button"
-            disabled={saveMut.isPending || students.length === 0}
+            disabled={saveMut.isPending || students.length === 0 || isHolidayDate || isCalendarLoading}
             onClick={() => saveMut.mutate()}
             className="btn-action inline-flex min-h-[46px] items-center justify-center gap-2 rounded-[20px] bg-[var(--primary)] px-6 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-50 cursor-pointer max-sm:w-full"
           >
@@ -715,12 +775,14 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
         ) : (
           <div id="panel-presensi-riwayat">
             <DataTable
+              title="Riwayat Rekap Presensi Kelas"
               data={historyQuery.data?.items ?? []}
               columns={cols}
               searchPlaceholder="Cari presensi..."
               searchValue={historySearch}
               onSearchChange={setHistorySearch}
               hideToolbar
+              emptyMessage="Belum ada rekap presensi tersimpan."
             />
           </div>
         )}
@@ -806,19 +868,6 @@ export function PresensiSiswaView({ user }: { user: UserSession }) {
           previewPresensi
             ? `${formatTanggalIndo(previewPresensi.tanggal)} · ${previewPresensi.jamKe}`
             : undefined
-        }
-        meta={
-          previewPresensi
-            ? [
-                { label: 'Kelas', value: previewPresensi.kelas },
-                { label: 'Tanggal', value: formatTanggalIndo(previewPresensi.tanggal) },
-                { label: 'Jam Pelajaran', value: previewPresensi.jamKe },
-                {
-                  label: 'Rekap Kehadiran',
-                  value: `H: ${previewPresensi.students.filter((s) => s.status === 'H').length} · S: ${previewPresensi.students.filter((s) => s.status === 'S').length} · I: ${previewPresensi.students.filter((s) => s.status === 'I').length} · A: ${previewPresensi.students.filter((s) => s.status === 'A').length}`,
-                },
-              ]
-            : []
         }
         extraContent={
           previewPresensi ? (
@@ -907,8 +956,14 @@ export function BahanAjarView({ user }: { user: UserSession }) {
     queryFn: () => api.listBahanAjar({ tahunPelajaran: tahun, semester }),
     enabled: isLoaded,
   });
+  const profilGuruQuery = useQuery({
+    queryKey: ['profil-guru'],
+    queryFn: () => (api.getGuruProfil ? api.getGuruProfil() : Promise.resolve(null)),
+    staleTime: 5 * 60 * 1000,
+  });
 
   const [kelasFilter, setKelasFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [previewItem, setPreviewItem] = useState<BahanAjarItem | null>(null);
@@ -916,30 +971,37 @@ export function BahanAjarView({ user }: { user: UserSession }) {
   const [form, setForm] = useState(() =>
     emptyBahanForm(kelasOptions[0] ?? (KELAS_OPTIONS[0] as string), tahun, semester),
   );
-
-  useEffect(() => setKelasFilter(''), [tahun, semester]);
+  const [initialForm, setInitialForm] = useState<ReturnType<typeof emptyBahanForm> | null>(null);
 
   useEffect(() => {
-    if (!printItem) return;
+    setKelasFilter('');
+    setSearch('');
+  }, [tahun, semester]);
+
+  useEffect(() => {
+    if (!printItem || profilGuruQuery.isLoading) return;
     const timer = window.setTimeout(() => {
       window.print();
       setPrintItem(null);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [printItem]);
+  }, [printItem, profilGuruQuery.isLoading]);
 
   const openAdd = () => {
     setEditingId(null);
-    setForm(emptyBahanForm(kelasOptions[0] ?? KELAS_OPTIONS[0], tahun, semester));
+    const defaultKelas = kelasFilter || kelasOptions[0] || KELAS_OPTIONS[0];
+    const fresh = emptyBahanForm(defaultKelas, tahun, semester);
+    setForm(fresh);
+    setInitialForm({ ...fresh, data: { ...fresh.data } });
     setModalOpen(true);
   };
 
   const openEdit = (r: BahanAjarItem) => {
     setEditingId(r.id);
-    setForm({
+    const loaded = {
       kelas: r.kelas,
       tahunPelajaran: r.tahunPelajaran || tahun,
-      semester: r.semester === 'Genap' ? 'Genap' : 'Ganjil',
+      semester: (r.semester === 'Genap' ? 'Genap' : 'Ganjil') as 'Ganjil' | 'Genap',
       judul: r.judul,
       jenis: r.jenis,
       tautan: r.tautan || '',
@@ -951,8 +1013,27 @@ export function BahanAjarView({ user }: { user: UserSession }) {
         rangkuman: r.data?.rangkuman ?? '',
         sumber: r.data?.sumber ?? '',
       },
-    });
+    };
+    setForm(loaded);
+    setInitialForm({ ...loaded, data: { ...loaded.data } });
     setModalOpen(true);
+  };
+
+  const isBahanDirty = useMemo(() => {
+    if (!modalOpen || !initialForm) return false;
+    return JSON.stringify(form) !== JSON.stringify(initialForm);
+  }, [modalOpen, form, initialForm]);
+
+  const handleCancelModal = async () => {
+    if (isBahanDirty) {
+      const yakin = await confirm({
+        title: 'Buang perubahan?',
+        description: 'Perubahan pada bahan ajar belum disimpan dan akan hilang.',
+        confirmLabel: 'Ya, Tutup',
+      });
+      if (!yakin) return;
+    }
+    setModalOpen(false);
   };
 
   const saveMut = useMutation({
@@ -976,6 +1057,24 @@ export function BahanAjarView({ user }: { user: UserSession }) {
     () => (kelasFilter ? items.filter((item) => item.kelas === kelasFilter) : items),
     [items, kelasFilter],
   );
+  const searched = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return filtered;
+    return filtered.filter((item) =>
+      [
+        item.judul,
+        item.jenis,
+        item.kelas,
+        item.data?.alokasi ?? '',
+        item.keterangan ?? '',
+        item.tahunPelajaran ?? '',
+        item.semester ?? '',
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [filtered, search]);
   const kelasList = useMemo(
     () => Array.from(new Set(items.map((item) => item.kelas))).sort((a, b) => a.localeCompare(b)),
     [items],
@@ -1089,29 +1188,55 @@ export function BahanAjarView({ user }: { user: UserSession }) {
       </div>
 
       <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
-        <div className="filter-row-scroll max-sm:mx-auto">
-          <PeriodeFilterSelects
-            tahun={tahun}
-            onTahunChange={setTahun}
-            tahunOptions={tahunOptions}
-            semester={semester}
-            onSemesterChange={setSemester}
-          />
-          <select
-            aria-label="Filter kelas"
-            value={kelasFilter}
-            onChange={(e) => setKelasFilter(e.target.value)}
-            className="filter-select min-h-[44px]"
-          >
-            <option value="">Semua Kelas</option>
-            {kelasList.map((kelas) => (
-              <option key={kelas} value={kelas}>
-                {kelas}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-center">
+          <div className="filter-row-scroll max-sm:mx-auto">
+            <PeriodeFilterSelects
+              tahun={tahun}
+              onTahunChange={setTahun}
+              tahunOptions={tahunOptions}
+              semester={semester}
+              onSemesterChange={setSemester}
+            />
+            <select
+              aria-label="Filter kelas"
+              value={kelasFilter}
+              onChange={(e) => setKelasFilter(e.target.value)}
+              className="filter-select min-h-[44px]"
+            >
+              <option value="">Semua Kelas</option>
+              {kelasList.map((kelas) => (
+                <option key={kelas} value={kelas}>
+                  {kelas}
+                </option>
+              ))}
+            </select>
+          </div>
+          <search className="relative w-full sm:w-64">
+            <MagnifyingGlass
+              size={16}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari judul, jenis, atau kelas..."
+              aria-label="Cari bahan ajar..."
+              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] pl-9 pr-3 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20"
+            />
+          </search>
         </div>
         <div className="action-row-scroll max-sm:mx-auto">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            disabled={searched.length === 0}
+            className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
+          >
+            <Printer size={16} aria-hidden="true" />
+            <span>Cetak</span>
+          </button>
           <button
             type="button"
             onClick={openAdd}
@@ -1123,17 +1248,27 @@ export function BahanAjarView({ user }: { user: UserSession }) {
         </div>
       </div>
 
+      {printItem ? (
+        <BahanAjarDocument item={printItem} profil={profil} user={user} />
+      ) : (
+        <BahanAjarListDocument
+          items={searched}
+          profil={profil}
+          user={user}
+          tahun={tahun}
+          semester={semester}
+        />
+      )}
+
       <section className="no-print rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)]">
         <DataTable
           title="Daftar Bahan Ajar Saya"
-          data={filtered}
+          data={searched}
           columns={cols}
-          searchPlaceholder="Cari bahan ajar..."
+          hideToolbar
           emptyMessage="Belum ada bahan ajar."
         />
       </section>
-
-      {printItem ? <BahanAjarDocument item={printItem} profil={profil} user={user} /> : null}
 
       <ModalDialog
         open={modalOpen}
@@ -1257,21 +1392,9 @@ export function BahanAjarView({ user }: { user: UserSession }) {
               />
 
               <div className="form-field">
-                <div className="flex items-center justify-between gap-2">
-                  <span id="bahan-lbl-tujuan" onClick={tujuanBind.focus} className="form-label cursor-pointer">
-                    Tujuan Pembelajaran
-                  </span>
-                  {hasDocContent(form.data.tujuan) ? (
-                    <button
-                      type="button"
-                      onClick={() => rich.tidyField('tujuan')}
-                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                    >
-                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                      <span>Rapikan</span>
-                    </button>
-                  ) : null}
-                </div>
+                <span id="bahan-lbl-tujuan" onClick={tujuanBind.focus} className="form-label cursor-pointer">
+                  Tujuan Pembelajaran
+                </span>
                 <DocRichField
                   id="bahan-tujuan"
                   labelId="bahan-lbl-tujuan"
@@ -1286,21 +1409,9 @@ export function BahanAjarView({ user }: { user: UserSession }) {
               </div>
 
               <div className="form-field">
-                <div className="flex items-center justify-between gap-2">
-                  <span id="bahan-lbl-uraian" onClick={uraianBind.focus} className="form-label cursor-pointer">
-                    Uraian Materi
-                  </span>
-                  {hasDocContent(form.data.uraian) ? (
-                    <button
-                      type="button"
-                      onClick={() => rich.tidyField('uraian')}
-                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                    >
-                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                      <span>Rapikan</span>
-                    </button>
-                  ) : null}
-                </div>
+                <span id="bahan-lbl-uraian" onClick={uraianBind.focus} className="form-label cursor-pointer">
+                  Uraian Materi
+                </span>
                 <DocRichField
                   id="bahan-uraian"
                   labelId="bahan-lbl-uraian"
@@ -1316,21 +1427,9 @@ export function BahanAjarView({ user }: { user: UserSession }) {
 
               <div className="form-grid-2">
                 <div className="form-field">
-                  <div className="flex items-center justify-between gap-2">
-                    <span id="bahan-lbl-rangkuman" onClick={rangkumanBind.focus} className="form-label cursor-pointer">
-                      Rangkuman
-                    </span>
-                    {hasDocContent(form.data.rangkuman) ? (
-                      <button
-                        type="button"
-                        onClick={() => rich.tidyField('rangkuman')}
-                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                      >
-                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                        <span>Rapikan</span>
-                      </button>
-                    ) : null}
-                  </div>
+                  <span id="bahan-lbl-rangkuman" onClick={rangkumanBind.focus} className="form-label cursor-pointer">
+                    Rangkuman
+                  </span>
                   <DocRichField
                     id="bahan-rangkuman"
                     labelId="bahan-lbl-rangkuman"
@@ -1344,21 +1443,9 @@ export function BahanAjarView({ user }: { user: UserSession }) {
                   />
                 </div>
                 <div className="form-field">
-                  <div className="flex items-center justify-between gap-2">
-                    <span id="bahan-lbl-sumber" onClick={sumberBind.focus} className="form-label cursor-pointer">
-                      Sumber Belajar
-                    </span>
-                    {hasDocContent(form.data.sumber) ? (
-                      <button
-                        type="button"
-                        onClick={() => rich.tidyField('sumber')}
-                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                      >
-                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                        <span>Rapikan</span>
-                      </button>
-                    ) : null}
-                  </div>
+                  <span id="bahan-lbl-sumber" onClick={sumberBind.focus} className="form-label cursor-pointer">
+                    Sumber Belajar
+                  </span>
                   <DocRichField
                     id="bahan-sumber"
                     labelId="bahan-lbl-sumber"
@@ -1408,7 +1495,7 @@ export function BahanAjarView({ user }: { user: UserSession }) {
           <div className="form-actions">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
+              onClick={() => void handleCancelModal()}
               className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
@@ -1432,19 +1519,6 @@ export function BahanAjarView({ user }: { user: UserSession }) {
           previewItem
             ? `${previewItem.jenis} · Kelas ${previewItem.kelas} · ${previewItem.tahunPelajaran || tahun} Semester ${previewItem.semester || semester}`
             : undefined
-        }
-        meta={
-          previewItem
-            ? [
-                { label: 'Jenis', value: previewItem.jenis },
-                { label: 'Kelas', value: previewItem.kelas },
-                { label: 'Alokasi Waktu', value: previewItem.data?.alokasi || '-' },
-                {
-                  label: 'Periode',
-                  value: `${previewItem.tahunPelajaran || tahun} · Semester ${previewItem.semester || semester}`,
-                },
-              ]
-            : []
         }
         sections={
           previewItem
@@ -1533,8 +1607,14 @@ export function LkpdView({ user }: { user: UserSession }) {
     queryFn: () => api.listLkpd({ tahunPelajaran: tahun, semester }),
     enabled: isLoaded,
   });
+  const profilGuruQuery = useQuery({
+    queryKey: ['profil-guru'],
+    queryFn: () => (api.getGuruProfil ? api.getGuruProfil() : Promise.resolve(null)),
+    staleTime: 5 * 60 * 1000,
+  });
 
   const [kelasFilter, setKelasFilter] = useState('');
+  const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [previewItem, setPreviewItem] = useState<LkpdItem | null>(null);
@@ -1542,30 +1622,37 @@ export function LkpdView({ user }: { user: UserSession }) {
   const [form, setForm] = useState(() =>
     emptyLkpdForm(kelasOptions[0] ?? (KELAS_OPTIONS[0] as string), tahun, semester),
   );
-
-  useEffect(() => setKelasFilter(''), [tahun, semester]);
+  const [initialForm, setInitialForm] = useState<ReturnType<typeof emptyLkpdForm> | null>(null);
 
   useEffect(() => {
-    if (!printItem) return;
+    setKelasFilter('');
+    setSearch('');
+  }, [tahun, semester]);
+
+  useEffect(() => {
+    if (!printItem || profilGuruQuery.isLoading) return;
     const timer = window.setTimeout(() => {
       window.print();
       setPrintItem(null);
     }, 180);
     return () => window.clearTimeout(timer);
-  }, [printItem]);
+  }, [printItem, profilGuruQuery.isLoading]);
 
   const openAdd = () => {
     setEditingId(null);
-    setForm(emptyLkpdForm(kelasOptions[0] ?? KELAS_OPTIONS[0], tahun, semester));
+    const defaultKelas = kelasFilter || kelasOptions[0] || KELAS_OPTIONS[0];
+    const fresh = emptyLkpdForm(defaultKelas, tahun, semester);
+    setForm(fresh);
+    setInitialForm({ ...fresh, data: { ...fresh.data } });
     setModalOpen(true);
   };
 
   const openEdit = (r: LkpdItem) => {
     setEditingId(r.id);
-    setForm({
+    const loaded = {
       kelas: r.kelas,
       tahunPelajaran: r.tahunPelajaran || tahun,
-      semester: r.semester === 'Genap' ? 'Genap' : 'Ganjil',
+      semester: (r.semester === 'Genap' ? 'Genap' : 'Ganjil') as 'Ganjil' | 'Genap',
       judul: r.judul,
       jenis: r.jenis,
       tautan: r.tautan || '',
@@ -1578,8 +1665,27 @@ export function LkpdView({ user }: { user: UserSession }) {
         pertanyaan: r.data?.pertanyaan ?? '',
         kesimpulan: r.data?.kesimpulan ?? '',
       },
-    });
+    };
+    setForm(loaded);
+    setInitialForm({ ...loaded, data: { ...loaded.data } });
     setModalOpen(true);
+  };
+
+  const isLkpdDirty = useMemo(() => {
+    if (!modalOpen || !initialForm) return false;
+    return JSON.stringify(form) !== JSON.stringify(initialForm);
+  }, [modalOpen, form, initialForm]);
+
+  const handleCancelModal = async () => {
+    if (isLkpdDirty) {
+      const yakin = await confirm({
+        title: 'Buang perubahan?',
+        description: 'Perubahan pada dokumen LKPD belum disimpan dan akan hilang.',
+        confirmLabel: 'Ya, Tutup',
+      });
+      if (!yakin) return;
+    }
+    setModalOpen(false);
   };
 
   const saveMut = useMutation({
@@ -1602,6 +1708,24 @@ export function LkpdView({ user }: { user: UserSession }) {
     () => (kelasFilter ? items.filter((item) => item.kelas === kelasFilter) : items),
     [items, kelasFilter],
   );
+  const searched = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return filtered;
+    return filtered.filter((item) =>
+      [
+        item.judul,
+        item.jenis,
+        item.kelas,
+        item.data?.alokasi ?? '',
+        item.deskripsi ?? '',
+        item.tahunPelajaran ?? '',
+        item.semester ?? '',
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [filtered, search]);
   const kelasList = useMemo(
     () => Array.from(new Set(items.map((item) => item.kelas))).sort((a, b) => a.localeCompare(b)),
     [items],
@@ -1726,29 +1850,55 @@ export function LkpdView({ user }: { user: UserSession }) {
       </div>
 
       <div className="no-print flex flex-wrap items-center justify-between gap-2 max-sm:flex-col max-sm:items-center">
-        <div className="filter-row-scroll max-sm:mx-auto">
-          <PeriodeFilterSelects
-            tahun={tahun}
-            onTahunChange={setTahun}
-            tahunOptions={tahunOptions}
-            semester={semester}
-            onSemesterChange={setSemester}
-          />
-          <select
-            aria-label="Filter kelas"
-            value={kelasFilter}
-            onChange={(e) => setKelasFilter(e.target.value)}
-            className="filter-select min-h-[44px]"
-          >
-            <option value="">Semua Kelas</option>
-            {kelasList.map((kelas) => (
-              <option key={kelas} value={kelas}>
-                {kelas}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-center">
+          <div className="filter-row-scroll max-sm:mx-auto">
+            <PeriodeFilterSelects
+              tahun={tahun}
+              onTahunChange={setTahun}
+              tahunOptions={tahunOptions}
+              semester={semester}
+              onSemesterChange={setSemester}
+            />
+            <select
+              aria-label="Filter kelas"
+              value={kelasFilter}
+              onChange={(e) => setKelasFilter(e.target.value)}
+              className="filter-select min-h-[44px]"
+            >
+              <option value="">Semua Kelas</option>
+              {kelasList.map((kelas) => (
+                <option key={kelas} value={kelas}>
+                  {kelas}
+                </option>
+              ))}
+            </select>
+          </div>
+          <search className="relative w-full sm:w-64">
+            <MagnifyingGlass
+              size={16}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari judul, jenis, atau kelas..."
+              aria-label="Cari LKPD..."
+              className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] pl-9 pr-3 py-1.5 text-sm text-[var(--text)] outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary)]/20"
+            />
+          </search>
         </div>
         <div className="action-row-scroll max-sm:mx-auto">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            disabled={searched.length === 0}
+            className="btn-action-icon inline-flex min-h-[46px] items-center gap-1.5 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text)] hover:bg-[var(--nav-hover-bg)] disabled:opacity-50 cursor-pointer"
+          >
+            <Printer size={16} aria-hidden="true" />
+            <span>Cetak</span>
+          </button>
           <button
             type="button"
             onClick={openAdd}
@@ -1760,17 +1910,27 @@ export function LkpdView({ user }: { user: UserSession }) {
         </div>
       </div>
 
+      {printItem ? (
+        <LkpdDocument item={printItem} profil={profil} user={user} />
+      ) : (
+        <LkpdListDocument
+          items={searched}
+          profil={profil}
+          user={user}
+          tahun={tahun}
+          semester={semester}
+        />
+      )}
+
       <section className="no-print rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-[var(--shadow)]">
         <DataTable
           title="Daftar LKPD Saya"
-          data={filtered}
+          data={searched}
           columns={cols}
-          searchPlaceholder="Cari LKPD..."
+          hideToolbar
           emptyMessage="Belum ada LKPD."
         />
       </section>
-
-      {printItem ? <LkpdDocument item={printItem} profil={profil} user={user} /> : null}
 
       <ModalDialog
         open={modalOpen}
@@ -1895,21 +2055,9 @@ export function LkpdView({ user }: { user: UserSession }) {
 
               <div className="form-grid-2">
                 <div className="form-field">
-                  <div className="flex items-center justify-between gap-2">
-                    <span id="lkpd-lbl-tujuan" onClick={tujuanBind.focus} className="form-label cursor-pointer">
-                      Tujuan Pembelajaran
-                    </span>
-                    {hasDocContent(form.data.tujuan) ? (
-                      <button
-                        type="button"
-                        onClick={() => rich.tidyField('tujuan')}
-                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                      >
-                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                        <span>Rapikan</span>
-                      </button>
-                    ) : null}
-                  </div>
+                  <span id="lkpd-lbl-tujuan" onClick={tujuanBind.focus} className="form-label cursor-pointer">
+                    Tujuan Pembelajaran
+                  </span>
                   <DocRichField
                     id="lkpd-tujuan"
                     labelId="lkpd-lbl-tujuan"
@@ -1923,21 +2071,9 @@ export function LkpdView({ user }: { user: UserSession }) {
                   />
                 </div>
                 <div className="form-field">
-                  <div className="flex items-center justify-between gap-2">
-                    <span id="lkpd-lbl-alat" onClick={alatBind.focus} className="form-label cursor-pointer">
-                      Alat dan Bahan
-                    </span>
-                    {hasDocContent(form.data.alatBahan) ? (
-                      <button
-                        type="button"
-                        onClick={() => rich.tidyField('alatBahan')}
-                        className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                      >
-                        <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                        <span>Rapikan</span>
-                      </button>
-                    ) : null}
-                  </div>
+                  <span id="lkpd-lbl-alat" onClick={alatBind.focus} className="form-label cursor-pointer">
+                    Alat dan Bahan
+                  </span>
                   <DocRichField
                     id="lkpd-alatBahan"
                     labelId="lkpd-lbl-alat"
@@ -1953,21 +2089,9 @@ export function LkpdView({ user }: { user: UserSession }) {
               </div>
 
               <div className="form-field">
-                <div className="flex items-center justify-between gap-2">
-                  <span id="lkpd-lbl-langkah" onClick={langkahBind.focus} className="form-label cursor-pointer">
-                    Langkah Kerja
-                  </span>
-                  {hasDocContent(form.data.langkahKerja) ? (
-                    <button
-                      type="button"
-                      onClick={() => rich.tidyField('langkahKerja')}
-                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                    >
-                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                      <span>Rapikan</span>
-                    </button>
-                  ) : null}
-                </div>
+                <span id="lkpd-lbl-langkah" onClick={langkahBind.focus} className="form-label cursor-pointer">
+                  Langkah Kerja
+                </span>
                 <DocRichField
                   id="lkpd-langkahKerja"
                   labelId="lkpd-lbl-langkah"
@@ -1982,21 +2106,9 @@ export function LkpdView({ user }: { user: UserSession }) {
               </div>
 
               <div className="form-field">
-                <div className="flex items-center justify-between gap-2">
-                  <span id="lkpd-lbl-pertanyaan" onClick={pertanyaanBind.focus} className="form-label cursor-pointer">
-                    Pertanyaan / Tugas
-                  </span>
-                  {hasDocContent(form.data.pertanyaan) ? (
-                    <button
-                      type="button"
-                      onClick={() => rich.tidyField('pertanyaan')}
-                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                    >
-                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                      <span>Rapikan</span>
-                    </button>
-                  ) : null}
-                </div>
+                <span id="lkpd-lbl-pertanyaan" onClick={pertanyaanBind.focus} className="form-label cursor-pointer">
+                  Pertanyaan / Tugas
+                </span>
                 <DocRichField
                   id="lkpd-pertanyaan"
                   labelId="lkpd-lbl-pertanyaan"
@@ -2011,21 +2123,9 @@ export function LkpdView({ user }: { user: UserSession }) {
               </div>
 
               <div className="form-field">
-                <div className="flex items-center justify-between gap-2">
-                  <span id="lkpd-lbl-kesimpulan" onClick={kesimpulanBind.focus} className="form-label cursor-pointer">
-                    Kesimpulan
-                  </span>
-                  {hasDocContent(form.data.kesimpulan) ? (
-                    <button
-                      type="button"
-                      onClick={() => rich.tidyField('kesimpulan')}
-                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                    >
-                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                      <span>Rapikan</span>
-                    </button>
-                  ) : null}
-                </div>
+                <span id="lkpd-lbl-kesimpulan" onClick={kesimpulanBind.focus} className="form-label cursor-pointer">
+                  Kesimpulan
+                </span>
                 <DocRichField
                   id="lkpd-kesimpulan"
                   labelId="lkpd-lbl-kesimpulan"
@@ -2060,21 +2160,9 @@ export function LkpdView({ user }: { user: UserSession }) {
                 />
               </div>
               <div className="form-field">
-                <div className="flex items-center justify-between gap-2">
-                  <span id="lkpd-lbl-deskripsi" onClick={deskripsiBind.focus} className="form-label cursor-pointer">
-                    Deskripsi / Petunjuk Kerja Siswa
-                  </span>
-                  {hasDocContent(form.deskripsi) ? (
-                    <button
-                      type="button"
-                      onClick={() => rich.tidyField('deskripsi')}
-                      className="inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] hover:text-[var(--primary)] cursor-pointer"
-                    >
-                      <Sparkle size={12} weight="duotone" aria-hidden="true" />
-                      <span>Rapikan</span>
-                    </button>
-                  ) : null}
-                </div>
+                <span id="lkpd-lbl-deskripsi" onClick={deskripsiBind.focus} className="form-label cursor-pointer">
+                  Deskripsi / Petunjuk Kerja Siswa
+                </span>
                 <DocRichField
                   id="lkpd-deskripsi"
                   labelId="lkpd-lbl-deskripsi"
@@ -2093,7 +2181,7 @@ export function LkpdView({ user }: { user: UserSession }) {
           <div className="form-actions">
             <button
               type="button"
-              onClick={() => setModalOpen(false)}
+              onClick={() => void handleCancelModal()}
               className="min-h-[44px] rounded-[20px] border border-[var(--border-subtle)] px-4 text-sm font-medium hover:bg-[var(--nav-hover-bg)] cursor-pointer"
             >
               Batal
@@ -2117,19 +2205,6 @@ export function LkpdView({ user }: { user: UserSession }) {
           previewItem
             ? `${previewItem.jenis} · Kelas ${previewItem.kelas} · ${previewItem.tahunPelajaran || tahun} Semester ${previewItem.semester || semester}`
             : undefined
-        }
-        meta={
-          previewItem
-            ? [
-                { label: 'Jenis', value: previewItem.jenis },
-                { label: 'Kelas', value: previewItem.kelas },
-                { label: 'Alokasi Waktu', value: previewItem.data?.alokasi || '-' },
-                {
-                  label: 'Periode',
-                  value: `${previewItem.tahunPelajaran || tahun} · Semester ${previewItem.semester || semester}`,
-                },
-              ]
-            : []
         }
         sections={
           previewItem

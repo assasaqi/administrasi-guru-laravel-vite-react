@@ -69,6 +69,21 @@ export class ApiError extends Error {
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
+export type BackupItem = {
+  name: string;
+  size: number;
+  modifiedAt: string;
+  type: 'admin' | 'guru' | 'auto';
+  scope: 'admin' | 'guru' | 'all';
+};
+
+export type BackupRestoreResult = {
+  safetyBackup: string;
+  scope: 'admin' | 'guru' | 'all';
+  restoredUploads: number;
+  tables: number;
+};
+
 function readCookie(name: string): string {
   const prefix = `${name}=`;
   for (const part of document.cookie.split(';')) {
@@ -80,14 +95,27 @@ function readCookie(name: string): string {
   return '';
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const method = (init?.method ?? 'GET').toUpperCase();
-  const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
+const BACKUP_CHUNK_SIZE = 512 * 1024;
+const MAX_BACKUP_BYTES = 256 * 1024 * 1024;
+
+function createUploadId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+type RequestInitWithTimeout = RequestInit & { timeoutMs?: number };
+
+async function request<T>(url: string, init?: RequestInitWithTimeout): Promise<T> {
+  const { timeoutMs, ...fetchInit } = init ?? {};
+  const method = (fetchInit.method ?? 'GET').toUpperCase();
+  const isFormData =
+    typeof FormData !== 'undefined' && fetchInit.body instanceof FormData;
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-Requested-With': 'XMLHttpRequest',
-    ...(init?.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
-    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+    ...(fetchInit.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
+    ...((fetchInit.headers as Record<string, string> | undefined) ?? {}),
   };
 
   // Laravel melindungi request mutasi dengan token CSRF dari cookie XSRF-TOKEN.
@@ -96,14 +124,16 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
   }
 
-  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const signal = init?.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const signal = fetchInit.signal
+    ? AbortSignal.any([fetchInit.signal, timeoutSignal])
+    : timeoutSignal;
 
   let res: Response;
   try {
     res = await fetch(url, {
       credentials: 'same-origin',
-      ...init,
+      ...fetchInit,
       signal,
       method,
       headers,
@@ -742,4 +772,75 @@ export const api = {
     request<{ ok: boolean; message: string }>(`/api/admin/lembaga/kelas/${id}`, {
       method: 'DELETE',
     }),
+
+  listBackups: () =>
+    request<{ ok: boolean; items: BackupItem[] }>('/api/admin/backup'),
+  createBackup: (scope: 'admin' | 'guru') =>
+    request<{ ok: boolean; message: string; item: BackupItem }>('/api/admin/backup', {
+      method: 'POST',
+      body: JSON.stringify({ scope }),
+      timeoutMs: 300_000,
+    }),
+  restoreBackup: async (payload: { filename?: string; file?: File }) => {
+    type RestoreResponse = {
+      ok: boolean;
+      message: string;
+      result: BackupRestoreResult;
+    };
+
+    if (payload.filename) {
+      return request<RestoreResponse>('/api/admin/backup/restore', {
+        method: 'POST',
+        body: JSON.stringify({ filename: payload.filename }),
+        timeoutMs: 300_000,
+      });
+    }
+
+    const file = payload.file;
+    if (!file) {
+      throw new ApiError('Pilih file backup (.zip atau .sql) terlebih dahulu.', 422);
+    }
+    if (file.size <= 0) {
+      throw new ApiError('File backup kosong.', 422);
+    }
+    if (file.size > MAX_BACKUP_BYTES) {
+      throw new ApiError('Ukuran file backup maksimal 256 MB.', 422);
+    }
+
+    // Kirim per bagian kecil agar tidak terkena batas upload_max_filesize /
+    // post_max_size server (umumnya 2 MB di shared hosting).
+    const uploadId = createUploadId();
+    const totalChunks = Math.max(1, Math.ceil(file.size / BACKUP_CHUNK_SIZE));
+    for (let index = 0; index < totalChunks; index++) {
+      const start = index * BACKUP_CHUNK_SIZE;
+      const chunk = file.slice(start, Math.min(file.size, start + BACKUP_CHUNK_SIZE));
+      const body = new FormData();
+      body.append('uploadId', uploadId);
+      body.append('chunkIndex', String(index));
+      body.append('totalChunks', String(totalChunks));
+      body.append('filename', file.name);
+      body.append('chunk', chunk, `${file.name}.part${index}`);
+      await request<{ ok: boolean; received: number; total: number }>(
+        '/api/admin/backup/restore-chunk',
+        {
+          method: 'POST',
+          body,
+          timeoutMs: 120_000,
+        },
+      );
+    }
+
+    return request<RestoreResponse>('/api/admin/backup/restore-chunked', {
+      method: 'POST',
+      body: JSON.stringify({ uploadId, totalChunks, filename: file.name }),
+      timeoutMs: 300_000,
+    });
+  },
+  deleteBackup: (filename: string) =>
+    request<{ ok: boolean; message: string }>(
+      `/api/admin/backup/${encodeURIComponent(filename)}`,
+      { method: 'DELETE' },
+    ),
+  backupDownloadUrl: (filename: string) =>
+    `/api/admin/backup/${encodeURIComponent(filename)}/download`,
 };

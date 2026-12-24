@@ -27,7 +27,11 @@ class JadwalController extends Controller
             ->select(['id', 'guru_nama', 'hari', 'jam_ke', 'kelas', 'mapel', 'keterangan', 'tahun_pelajaran', 'semester'])
             ->where('tahun_pelajaran', $tahun)
             ->where('semester', $semester)
-            ->orderByDesc('id');
+            ->orderByRaw("CASE hari WHEN 'Senin' THEN 1 WHEN 'Selasa' THEN 2 WHEN 'Rabu' THEN 3 WHEN 'Kamis' THEN 4 WHEN 'Jumat' THEN 5 WHEN 'Sabtu' THEN 6 ELSE 7 END")
+            ->orderBy('jam_ke')
+            ->orderBy('kelas')
+            ->orderBy('mapel')
+            ->orderBy('id');
 
         if (! $user->isAdmin()) {
             $query->where(function ($q) use ($user) {

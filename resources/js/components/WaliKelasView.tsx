@@ -1722,21 +1722,6 @@ export function WaliKelasView({ user }: { user: UserSession }) {
             ? `Kelas ${activeKelas || '-'} · ${formatTanggalIndo(previewCatatan.tanggal)} · ${effectiveTahun} Semester ${effectiveSemester}`
             : undefined
         }
-        meta={
-          previewCatatan
-            ? [
-                { label: 'Tanggal', value: formatTanggalIndo(previewCatatan.tanggal) },
-                {
-                  label: 'Siswa',
-                  value: previewCatatan.namaSiswa
-                    ? `${previewCatatan.namaSiswa}${previewCatatan.nis ? ` (${previewCatatan.nis})` : ''}`
-                    : 'Umum / Kelas',
-                },
-                { label: 'Kategori', value: previewCatatan.kategori || '-' },
-                { label: 'Dicatat Oleh', value: previewCatatan.namaGuru || '-' },
-              ]
-            : []
-        }
         sections={
           previewCatatan
             ? [

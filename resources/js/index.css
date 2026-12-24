@@ -437,6 +437,7 @@ form :where(
 .doc-rich-editor p,
 .doc-rich-content p {
   margin: 0 0 0.45em;
+  unicode-bidi: plaintext;
 }
 
 .doc-rich-editor p:last-child,
@@ -468,6 +469,37 @@ form :where(
 .doc-rich-editor li,
 .doc-rich-content li {
   margin-block: 0.15em;
+  unicode-bidi: plaintext;
+}
+
+.doc-inline-link {
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.doc-inline-link:hover {
+  color: var(--primary-hover);
+}
+
+.doc-subheading {
+  display: inline-block;
+  margin-block-start: 0.25em;
+  color: var(--text);
+  font-weight: 700;
+}
+
+@media print {
+  .doc-inline-link {
+    color: inherit !important;
+    text-decoration: underline;
+  }
+
+  .doc-subheading {
+    color: #000000 !important;
+  }
 }
 
 .doc-rich-editor strong,
@@ -646,6 +678,45 @@ form :where(
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
+}
+
+/* Garis penuh antarkolom & antarbaris untuk tabel dokumen Penilaian di layar
+   (pola yang sama dengan DataTable: pembatas luar dari wrapper, garis dalam
+   dari sel). */
+@media screen {
+  table.print-doc-table,
+  table.table-grid {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  table.print-doc-table :is(th, td),
+  table.table-grid :is(th, td) {
+    border-inline-end: 1px solid var(--border-subtle);
+    border-block-end: 1px solid var(--border-subtle);
+  }
+
+  table.print-doc-table tr > :last-child,
+  table.table-grid tr > :last-child {
+    border-inline-end: 0;
+  }
+
+  table.print-doc-table tbody tr:last-child > *,
+  table.table-grid tbody tr:last-child > * {
+    border-block-end: 0;
+  }
+
+  table.print-doc-table thead th,
+  table.table-grid thead th {
+    background-color: var(--surface-muted);
+    color: var(--text-muted);
+    border-block-end-color: var(--border);
+  }
+
+  table.print-doc-table tbody tr:hover,
+  table.table-grid tbody tr:hover {
+    background-color: color-mix(in srgb, var(--surface-muted) 55%, transparent);
+  }
 }
 
 /* Di layar sempit beri lebar minimum agar kolom tidak gepeng; wrapper tetap
@@ -998,6 +1069,85 @@ dialog::backdrop {
 .select-tahun-semester {
   font-size: 0.6875rem; /* 11px */
   font-weight: 400;
+}
+
+/* ==========================================================================
+   Tipografi mode ponsel (< 640px)
+   Skala seragam: 11px label mikro · 12px keterangan/sel tabel · 13px isi &
+   tombol · 14px subjudul · 15px judul halaman · 17px nilai ringkasan.
+   Kontrol form dikecualikan agar tetap minimal 16px (cegah auto-zoom iOS).
+   ========================================================================== */
+@media screen and (max-width: 639px) {
+  [class~="text-[8px]"]:not(input, select, textarea),
+  [class~="text-[8.5px]"]:not(input, select, textarea),
+  [class~="text-[9px]"]:not(input, select, textarea),
+  [class~="text-[9.5px]"]:not(input, select, textarea),
+  [class~="text-[0.5rem]"]:not(input, select, textarea),
+  [class~="text-[0.62rem]"]:not(input, select, textarea) {
+    font-size: 0.6875rem; /* 11px */
+    line-height: 1.4;
+  }
+
+  [class~="text-[10px]"]:not(input, select, textarea),
+  [class~="text-[10.5px]"]:not(input, select, textarea),
+  [class~="text-[0.66rem]"]:not(input, select, textarea),
+  [class~="min-[360px]:text-[10.5px]"]:not(input, select, textarea) {
+    font-size: 0.75rem; /* 12px */
+    line-height: 1.4;
+  }
+
+  [class~="text-[11px]"]:not(input, select, textarea),
+  [class~="text-[11.5px]"]:not(input, select, textarea),
+  [class~="text-[0.68rem]"]:not(input, select, textarea),
+  [class~="text-[0.72rem]"]:not(input, select, textarea) {
+    font-size: 0.75rem; /* 12px */
+  }
+
+  [class~="text-[13px]"]:not(input, select, textarea),
+  [class~="text-[0.78rem]"]:not(input, select, textarea),
+  [class~="text-[0.8rem]"]:not(input, select, textarea),
+  [class~="text-[0.82rem]"]:not(input, select, textarea) {
+    font-size: 0.8125rem; /* 13px */
+  }
+
+  #main-content h1:not(dialog h1) {
+    font-size: 0.9375rem; /* 15px */
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+  }
+
+  #main-content h2:is(.text-sm, .text-base, [class~="text-[13px]"]) {
+    font-size: 0.875rem; /* 14px */
+    line-height: 1.4;
+  }
+
+  /* Header tabel (DataTable & tabel dokumen) seragam 12px di ponsel. */
+  .table-wrapper thead th {
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
+  /* Tabel matriks padat tetap terbaca: minimal 11px. */
+  .table-wrapper table.program-matrix,
+  .table-wrapper table.program-matrix thead th,
+  .table-wrapper table.program-matrix .prosem-month-th,
+  .table-wrapper table.program-matrix .prosem-week-cell {
+    font-size: 0.6875rem; /* 11px */
+    line-height: 1.35;
+  }
+
+  .table-wrapper table.perangkat-matrix,
+  .table-wrapper table.perangkat-matrix thead th,
+  .table-wrapper table.atp-table,
+  .table-wrapper table.atp-table thead th {
+    font-size: 0.75rem; /* 12px */
+    line-height: 1.4;
+  }
+
+  .select-tahun-semester {
+    font-size: 0.75rem; /* 12px */
+  }
 }
 
 /* Dropdown kustom (Chromium 135+): panel list mengikuti tema aplikasi,

@@ -302,18 +302,17 @@ class WaliKelasTest extends TestCase
             ->json();
 
         $this->assertCount(2, $rekap['catatan']);
-        $this->assertSame('Sosialisasi tata tertib kehadiran.', $rekap['catatan'][0]['catatan']);
-        $this->assertNull($rekap['catatan'][0]['siswaId']);
-        $this->assertSame('', $rekap['catatan'][0]['namaSiswa']);
+        $this->assertSame($catatanId, $rekap['catatan'][0]['id']);
+        $this->assertSame($belaId, $rekap['catatan'][0]['siswaId']);
+        $this->assertSame('Bela', $rekap['catatan'][0]['namaSiswa']);
+        $this->assertSame('Konseling dengan orang tua', $rekap['catatan'][0]['tindakLanjut']);
 
-        $siswaCatatan = $rekap['catatan'][1];
-        $this->assertSame($catatanId, $siswaCatatan['id']);
-        $this->assertSame($waliA->id, $siswaCatatan['userId']);
-        $this->assertSame('Wali Catatan A', $siswaCatatan['namaGuru']);
-        $this->assertSame($belaId, $siswaCatatan['siswaId']);
-        $this->assertSame('9201', $siswaCatatan['nis']);
-        $this->assertSame('Bela', $siswaCatatan['namaSiswa']);
-        $this->assertSame('Konseling dengan orang tua', $siswaCatatan['tindakLanjut']);
+        $catatanUmum = $rekap['catatan'][1];
+        $this->assertSame('Sosialisasi tata tertib kehadiran.', $catatanUmum['catatan']);
+        $this->assertNull($catatanUmum['siswaId']);
+        $this->assertSame('', $catatanUmum['namaSiswa']);
+        $this->assertSame($waliA->id, $catatanUmum['userId']);
+        $this->assertSame('Wali Catatan A', $catatanUmum['namaGuru']);
         $this->assertSame(2, $rekap['ringkasan']['totalCatatan']);
         $this->assertSame(1, $rekap['siswa'][0]['jumlahCatatan']);
 

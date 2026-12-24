@@ -7,10 +7,19 @@ interface ModalDialogProps {
   onClose: () => void;
   title: string;
   size?: 'md' | 'lg';
+  /** Gaya tombol silang di pojok kanan atas. */
+  closeVariant?: 'plain' | 'danger';
   children: ReactNode;
 }
 
-export function ModalDialog({ open, onClose, title, size = 'md', children }: ModalDialogProps) {
+export function ModalDialog({
+  open,
+  onClose,
+  title,
+  size = 'md',
+  closeVariant = 'plain',
+  children,
+}: ModalDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -50,9 +59,13 @@ export function ModalDialog({ open, onClose, title, size = 'md', children }: Mod
           type="button"
           onClick={onClose}
           aria-label="Tutup popup"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)] cursor-pointer"
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center cursor-pointer ${
+            closeVariant === 'danger'
+              ? 'rounded-md bg-[var(--danger)] text-white hover:brightness-110'
+              : 'rounded-xl text-[var(--text-muted)] hover:bg-[var(--nav-hover-bg)]'
+          }`}
         >
-          <X size={20} aria-hidden="true" />
+          <X size={20} weight={closeVariant === 'danger' ? 'bold' : 'regular'} aria-hidden="true" />
         </button>
       </div>
       {children}

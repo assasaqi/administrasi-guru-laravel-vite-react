@@ -34,7 +34,8 @@ class DokumenController extends Controller
 
         $rows = $baseQuery
             ->select(['id', 'nama_guru', 'mapel', 'jenis', 'kelas', 'semester', 'tahun', 'tautan', 'keterangan'])
-            ->orderByDesc('id')
+            ->orderBy('kelas')
+            ->orderBy('id')
             ->offset($pg['offset'])
             ->limit($pg['perPage'])
             ->get();

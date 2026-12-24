@@ -235,3 +235,143 @@ export function LkpdDocument({
     </article>
   );
 }
+
+export function BahanAjarListDocument({
+  items,
+  profil,
+  user,
+  tahun,
+  semester,
+}: {
+  items: BahanAjarItem[];
+  profil?: LembagaProfil;
+  user: UserSession;
+  tahun: string;
+  semester: string;
+}) {
+  return (
+    <article className="print-only modul-print-doc formal-print-doc text-black">
+      <PrintKop
+        profil={profil}
+        title="DAFTAR BAHAN AJAR / MATERI PEMBELAJARAN"
+        subtitle={`${tahun} — Semester ${semester}`}
+      />
+      <DocIdentity
+        rows={[
+          { label: 'Satuan Pendidikan', value: profil?.namaMadrasah || '-' },
+          { label: 'Nama Guru', value: user.nama || '-' },
+          { label: 'Mata Pelajaran', value: user.mapel && user.mapel !== '-' ? user.mapel : '-' },
+          { label: 'Tahun / Semester', value: `${tahun} — Semester ${semester}` },
+          { label: 'Jumlah Dokumen', value: `${items.length} bahan ajar` },
+        ]}
+      />
+      <table className="mt-4 w-full border-collapse text-[9px]">
+        <colgroup className="print-colgroup">
+          {['4%', '30%', '16%', '8%', '14%', '28%'].map((width, index) => (
+            <col key={index} style={{ width }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {['No', 'Judul / Materi', 'Jenis', 'Kelas', 'Alokasi', 'Keterangan'].map((head) => (
+              <th key={head} className="font-normal text-[13px]">
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.length === 0 ? (
+            <tr>
+              <td colSpan={6} className="border border-black px-2 py-3 text-center">
+                Belum ada bahan ajar.
+              </td>
+            </tr>
+          ) : (
+            items.map((item, idx) => (
+              <tr key={item.id}>
+                <td className="border border-black px-1 py-1 text-center">{idx + 1}</td>
+                <td className="border border-black px-1 py-1">{item.judul || '-'}</td>
+                <td className="border border-black px-1 py-1">{item.jenis || '-'}</td>
+                <td className="border border-black px-1 py-1 text-center">{item.kelas || '-'}</td>
+                <td className="border border-black px-1 py-1">{item.data?.alokasi || '-'}</td>
+                <td className="border border-black px-1 py-1">{item.keterangan || '-'}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+      <PrintSignature profil={profil} user={user} />
+    </article>
+  );
+}
+
+export function LkpdListDocument({
+  items,
+  profil,
+  user,
+  tahun,
+  semester,
+}: {
+  items: LkpdItem[];
+  profil?: LembagaProfil;
+  user: UserSession;
+  tahun: string;
+  semester: string;
+}) {
+  return (
+    <article className="print-only modul-print-doc formal-print-doc text-black">
+      <PrintKop
+        profil={profil}
+        title="DAFTAR LEMBAR KERJA PESERTA DIDIK (LKPD)"
+        subtitle={`${tahun} — Semester ${semester}`}
+      />
+      <DocIdentity
+        rows={[
+          { label: 'Satuan Pendidikan', value: profil?.namaMadrasah || '-' },
+          { label: 'Nama Guru', value: user.nama || '-' },
+          { label: 'Mata Pelajaran', value: user.mapel && user.mapel !== '-' ? user.mapel : '-' },
+          { label: 'Tahun / Semester', value: `${tahun} — Semester ${semester}` },
+          { label: 'Jumlah Dokumen', value: `${items.length} LKPD` },
+        ]}
+      />
+      <table className="mt-4 w-full border-collapse text-[9px]">
+        <colgroup className="print-colgroup">
+          {['4%', '32%', '16%', '8%', '14%', '26%'].map((width, index) => (
+            <col key={index} style={{ width }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {['No', 'Judul LKPD', 'Jenis', 'Kelas', 'Alokasi', 'Deskripsi Singkat'].map((head) => (
+              <th key={head} className="font-normal text-[13px]">
+                {head}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {items.length === 0 ? (
+            <tr>
+              <td colSpan={6} className="border border-black px-2 py-3 text-center">
+                Belum ada LKPD.
+              </td>
+            </tr>
+          ) : (
+            items.map((item, idx) => (
+              <tr key={item.id}>
+                <td className="border border-black px-1 py-1 text-center">{idx + 1}</td>
+                <td className="border border-black px-1 py-1">{item.judul || '-'}</td>
+                <td className="border border-black px-1 py-1">{item.jenis || '-'}</td>
+                <td className="border border-black px-1 py-1 text-center">{item.kelas || '-'}</td>
+                <td className="border border-black px-1 py-1">{item.data?.alokasi || '-'}</td>
+                <td className="border border-black px-1 py-1">{item.deskripsi || '-'}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+      <PrintSignature profil={profil} user={user} />
+    </article>
+  );
+}

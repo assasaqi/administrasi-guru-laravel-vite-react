@@ -30,7 +30,10 @@ class RpeController extends Controller
         $rows = DB::table('rincian_pekan_efektif')
             ->select(['id', 'tahun_pelajaran', 'semester', 'bulan', 'jumlah_pekan', 'pekan_tidak_efektif', 'pekan_efektif', 'keterangan'])
             ->where('user_id', $user->id)
-            ->orderByDesc('id')
+            ->orderBy('tahun_pelajaran')
+            ->orderByRaw("CASE semester WHEN 'Ganjil' THEN 1 WHEN 'Genap' THEN 2 ELSE 3 END")
+            ->orderByRaw("CASE bulan WHEN 'Juli' THEN 1 WHEN 'Agustus' THEN 2 WHEN 'September' THEN 3 WHEN 'Oktober' THEN 4 WHEN 'November' THEN 5 WHEN 'Desember' THEN 6 WHEN 'Januari' THEN 7 WHEN 'Februari' THEN 8 WHEN 'Maret' THEN 9 WHEN 'April' THEN 10 WHEN 'Mei' THEN 11 WHEN 'Juni' THEN 12 ELSE 13 END")
+            ->orderBy('id')
             ->get();
 
         $items = $rows->map(fn ($row) => [

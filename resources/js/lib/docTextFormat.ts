@@ -1,3 +1,5 @@
+import { safeHttpUrl } from '@madrasah/shared';
+
 /**
  * Utilitas format, sanitasi HTML, konversi teks lama, dan perapihan otomatis
  * untuk lembar dokumen Modul Ajar.
@@ -819,4 +821,122 @@ export function stripFormattingKeepStructure(value: string): string {
   }
 
   return result.innerHTML;
+}
+
+const DOC_READ_URL_RE = /(https?:\/\/[^\s<>"']+|\/api\/uploads\/(?:foto|dokumen)\/[a-zA-Z0-9_.-]+)/gi;
+
+const DOC_SUBHEADING_RE =
+  /^(?:PERTEMUAN\s+\d+(?:\s*(?:&|-|s\.d\.?)\s*\d+)?(?:\s*\([^)]+\))?|KEGIATAN\s+(?:PENDAHULUAN|INTI|PENUTUP)(?:\s*\([^)]+\))?|ASESMEN\s+(?:DIAGNOSTIK|FORMATIF|SUMATIF)(?:\s*\([^)]+\))?|PRAKTIK\s+PEDAGOGIK|KEMITRAAN\s+PEMBELAJARAN|LINGKUNGAN\s+BELAJAR|PEMANFAATAN\s+DIGITAL|(?:Capaian Pembelajaran(?:\s*\(CP\))?|Tujuan Pembelajaran|Indikator Ketercapaian Tujuan Pembelajaran(?:\s*\(IKTP\))?|Dimensi Profil Lulusan|Tema Kurikulum Berbasis Cinta(?:\s*\(KBC\))?|Ringkasan Materi Pokok(?:\s*\([^)]+\))?|Refleksi\s+(?:Peserta Didik|Pendidik|Guru)(?:\s*\([^)]+\))?|Karakteristik Materi Pelajaran|Jenis Pengetahuan yang Akan Dicapai|Topik Pembelajaran Kontekstual|Lintas Disiplin Ilmu|Iklim\/Budaya Madrasah|Kebutuhan Belajar)\s*:?)$/i;
+
+function trimMatchedUrl(raw: string): { url: string; trailing: string } {
+  let url = raw;
+  let trailing = '';
+
+  while (url.length > 0) {
+    const last = url[url.length - 1];
+    if (last === '.' || last === ',' || last === ';' || last === '!' || last === '?' || last === ']' || last === '}') {
+      trailing = last + trailing;
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (last === ')') {
+      const openCount = (url.match(/\(/g) ?? []).length;
+      const closeCount = (url.match(/\)/g) ?? []).length;
+      if (closeCount > openCount) {
+        trailing = last + trailing;
+        url = url.slice(0, -1);
+        continue;
+      }
+    }
+    break;
+  }
+
+  return { url, trailing };
+}
+
+function linkifyTextNode(doc: Document, textNode: Text): boolean {
+  const value = textNode.nodeValue ?? '';
+  DOC_READ_URL_RE.lastIndex = 0;
+  let match = DOC_READ_URL_RE.exec(value);
+  if (!match) return false;
+
+  const frag = doc.createDocumentFragment();
+  let lastIndex = 0;
+  let replaced = false;
+
+  while (match) {
+    const rawCandidate = match[0];
+    const start = match.index;
+    const { url, trailing } = trimMatchedUrl(rawCandidate);
+    const valid = safeHttpUrl(url);
+
+    if (valid) {
+      if (start > lastIndex) {
+        frag.append(doc.createTextNode(value.slice(lastIndex, start)));
+      }
+      const anchor = doc.createElement('a');
+      anchor.href = valid;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.className = 'doc-inline-link';
+      anchor.textContent = url;
+      frag.append(anchor);
+      if (trailing) {
+        frag.append(doc.createTextNode(trailing));
+      }
+      replaced = true;
+    } else {
+      frag.append(doc.createTextNode(value.slice(lastIndex, start + rawCandidate.length)));
+    }
+
+    lastIndex = start + rawCandidate.length;
+    match = DOC_READ_URL_RE.exec(value);
+  }
+
+  if (!replaced) return false;
+  if (lastIndex < value.length) {
+    frag.append(doc.createTextNode(value.slice(lastIndex)));
+  }
+  textNode.parentNode?.replaceChild(frag, textNode);
+  return true;
+}
+
+/**
+ * Penyempurna tampilan baca (hanya pada DOM view/cetak, tidak mengubah nilai tersimpan):
+ * - Mengubah URL http(s) & /api/uploads/... menjadi tautan aktif yang aman
+ * - Menandai baris sub-judul pertemuan/bagian agar lebih mudah dipindai
+ */
+export function enhanceDocReadView(container: HTMLElement): void {
+  const doc = container.ownerDocument;
+
+  for (const p of Array.from(container.querySelectorAll<HTMLParagraphElement>('p'))) {
+    for (const child of Array.from(p.childNodes)) {
+      if (child.nodeType !== Node.TEXT_NODE) continue;
+      const prevOk = !child.previousSibling || child.previousSibling.nodeName === 'BR';
+      const nextOk = !child.nextSibling || child.nextSibling.nodeName === 'BR';
+      if (!prevOk || !nextOk) continue;
+
+      const text = (child.nodeValue ?? '').trim();
+      if (!text || !DOC_SUBHEADING_RE.test(text)) continue;
+
+      const strong = doc.createElement('strong');
+      strong.className = 'doc-subheading';
+      strong.textContent = text;
+      p.replaceChild(strong, child);
+    }
+  }
+
+  const walker = doc.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const targets: Text[] = [];
+  let node = walker.nextNode();
+  while (node) {
+    const parentEl = node.parentElement;
+    if (parentEl && !parentEl.closest('a')) {
+      targets.push(node as Text);
+    }
+    node = walker.nextNode();
+  }
+  for (const textNode of targets) {
+    linkifyTextNode(doc, textNode);
+  }
 }

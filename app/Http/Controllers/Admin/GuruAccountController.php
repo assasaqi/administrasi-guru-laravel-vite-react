@@ -17,7 +17,8 @@ class GuruAccountController extends Controller
     {
         $rows = DB::table('users')
             ->select(['id', 'username', 'nama', 'mapel', 'role', 'status', 'created_at'])
-            ->orderByDesc('id')
+            ->orderBy('nama')
+            ->orderBy('id')
             ->get();
 
         $items = $rows->map(fn ($row) => [

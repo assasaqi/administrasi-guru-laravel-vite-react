@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  enhanceDocReadView,
   hasDocContent,
   normalizeDocHtml,
   stripFormattingKeepStructure,
@@ -82,5 +83,23 @@ describe('docTextFormat', () => {
     expect(hasDocContent('<p><br></p>')).toBe(false);
     expect(hasDocContent('<p>&nbsp;   </p>')).toBe(false);
     expect(hasDocContent('<p>Isi modul</p>')).toBe(true);
+  });
+
+  it('menautkan path dokumen PDF lokal dan menandai sub-judul pertemuan di tampilan baca', () => {
+    const container = document.createElement('div');
+    container.innerHTML = toDocHtml(
+      'PERTEMUAN 1 (2 JP : 80 MENIT)\nRujukan utama: Buku Teks (/api/uploads/dokumen/buku-alquran-hadis-kelas-7.pdf).',
+    );
+
+    enhanceDocReadView(container);
+
+    const sub = container.querySelector('.doc-subheading');
+    expect(sub?.textContent).toBe('PERTEMUAN 1 (2 JP : 80 MENIT)');
+
+    const link = container.querySelector('a.doc-inline-link') as HTMLAnchorElement | null;
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute('href')).toBe('/api/uploads/dokumen/buku-alquran-hadis-kelas-7.pdf');
+    expect(link?.textContent).toBe('/api/uploads/dokumen/buku-alquran-hadis-kelas-7.pdf');
+    expect(container.textContent).toContain(').');
   });
 });

@@ -823,7 +823,7 @@ export function MuridPindahKelasView() {
               <option value="">-- Pilih Siswa --</option>
               {activeStudents.map((s) => (
                 <option key={s.id} value={s.id}>
-                  [{s.kelas}] {s.nama} ({s.nis || '-'})
+                  {s.kelas} · {s.nama} ({s.nis || '-'})
                 </option>
               ))}
             </select>

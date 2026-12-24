@@ -719,18 +719,6 @@ export function LembagaMapelView({ user }: { user?: UserSession }) {
         onClose={() => setPreviewMapel(null)}
         title={previewMapel?.nama || 'Detail Mata Pelajaran'}
         subtitle={previewMapel ? `${previewMapel.kurikulum || '-'} · ${previewMapel.kelompok || '-'}` : undefined}
-        meta={
-          previewMapel
-            ? [
-                { label: 'Kode Mapel', value: previewMapel.kode || '-' },
-                { label: 'Kelompok', value: previewMapel.kelompok || '-' },
-                { label: 'Jurusan', value: previewMapel.jurusan || 'UMUM' },
-                { label: 'JJM / Pekan', value: previewMapel.jjm > 0 ? `${previewMapel.jjm} JP` : '-' },
-                { label: 'Kurikulum', value: previewMapel.kurikulum || '-' },
-                { label: 'Jenis', value: previewMapel.mapelPilihan ? 'Mapel Pilihan' : 'Wajib' },
-              ]
-            : []
-        }
         onEdit={previewMapel ? () => openEdit(previewMapel) : undefined}
         onPrint={() => window.print()}
       />
@@ -1386,18 +1374,6 @@ export function LembagaKelasView({ user }: { user?: UserSession }) {
           previewKelas
             ? `Tingkat ${previewKelas.tingkat} · ${previewKelas.kurikulum || '-'}`
             : undefined
-        }
-        meta={
-          previewKelas
-            ? [
-                { label: 'Nama Kelas', value: previewKelas.namaAlias || previewKelas.nama },
-                { label: 'Tingkat', value: previewKelas.tingkat },
-                { label: 'Wali Kelas', value: previewKelas.waliKelas || '-' },
-                { label: 'Jumlah Siswa', value: `${previewKelas.jumlahSiswa} siswa` },
-                { label: 'Jurusan', value: previewKelas.jurusan || 'UMUM' },
-                { label: 'Jenis / Kurikulum', value: `${previewKelas.jenis || '-'} · ${previewKelas.kurikulum || '-'}` },
-              ]
-            : []
         }
         onEdit={previewKelas ? () => openEdit(previewKelas) : undefined}
         onPrint={() => window.print()}
