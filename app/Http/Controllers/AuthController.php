@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Support\Api;
 use App\Support\Passwords;
+use App\Support\RecaptchaService;
 use App\Support\UserSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,15 +15,35 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
+    public function config(): JsonResponse
+    {
+        $recaptcha = RecaptchaService::publicConfig();
+
+        return response()->json([
+            'ok' => true,
+            'recaptchaAktif' => $recaptcha['enabled'],
+            'recaptchaSiteKey' => $recaptcha['siteKey'],
+        ]);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
+            'recaptchaToken' => ['nullable', 'string'],
         ], [
             'username.required' => 'Username wajib diisi.',
             'password.required' => 'Password wajib diisi.',
         ]);
+
+        $recaptcha = RecaptchaService::verify($data['recaptchaToken'] ?? null, $request->ip());
+        if (! $recaptcha['ok']) {
+            return response()->json([
+                'ok' => false,
+                'message' => $recaptcha['message'],
+            ], $recaptcha['status']);
+        }
 
         $username = strtolower(trim($data['username']));
         $user = User::whereRaw('LOWER(username) = ?', [$username])->first();
@@ -103,6 +124,8 @@ class AuthController extends Controller
     {
         $user = $request->user();
 
+        $recaptcha = RecaptchaService::publicConfig();
+
         if (! $user || ! $user->isActive()) {
             if ($user) {
                 Auth::logout();
@@ -110,13 +133,21 @@ class AuthController extends Controller
                 $request->session()->regenerateToken();
             }
 
-            // Cek sesi publik: pengguna tamu bukan error, cukup kembalikan user null.
-            return response()->json(['ok' => false, 'user' => null]);
+            // Cek sesi publik: pengguna tamu bukan error, cukup kembalikan user null
+            // beserta konfigurasi reCAPTCHA agar halaman login langsung sinkron.
+            return response()->json([
+                'ok' => false,
+                'user' => null,
+                'recaptchaAktif' => $recaptcha['enabled'],
+                'recaptchaSiteKey' => $recaptcha['siteKey'],
+            ]);
         }
 
         return response()->json([
             'ok' => true,
             'user' => Api::userPayload($user),
+            'recaptchaAktif' => $recaptcha['enabled'],
+            'recaptchaSiteKey' => $recaptcha['siteKey'],
         ]);
     }
 

@@ -155,7 +155,15 @@ async function request<T>(url: string, init?: RequestInitWithTimeout): Promise<T
 }
 
 export const api = {
-  me: () => request<{ ok: boolean; user: UserSession | null }>('/api/auth/me'),
+  me: () =>
+    request<{
+      ok: boolean;
+      user: UserSession | null;
+      recaptchaAktif?: boolean;
+      recaptchaSiteKey?: string;
+    }>('/api/auth/me'),
+  authConfig: () =>
+    request<{ ok: boolean; recaptchaAktif: boolean; recaptchaSiteKey: string }>('/api/auth/config'),
   login: (payload: LoginInput) =>
     request<{ ok: boolean; user: UserSession }>('/api/auth/login', {
       method: 'POST',

@@ -10,7 +10,7 @@
  *
  * Naikkan CACHE_NAME saat strategi/daftar precache berubah agar cache lama dibuang.
  */
-const CACHE_NAME = 'adm-guru-v1';
+const CACHE_NAME = 'adm-guru-v6';
 const OFFLINE_URL = '/offline.html';
 
 const CORE_ASSETS = [
@@ -153,11 +153,12 @@ self.addEventListener('fetch', (event) => {
   // Streaming media (Range) tidak boleh di-cache.
   if (request.headers.has('range')) return;
 
-  // API, sesi, dan file service worker sendiri selalu langsung ke jaringan.
+  // API, sesi, status versi, dan file service worker sendiri selalu langsung ke jaringan.
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/sanctum/') ||
-    url.pathname === '/sw.js'
+    url.pathname === '/sw.js' ||
+    url.pathname === '/version.json'
   ) {
     return;
   }

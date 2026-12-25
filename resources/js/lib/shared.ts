@@ -181,6 +181,7 @@ export const BULAN_OPTIONS = [
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Username wajib diisi.'),
   password: z.string().trim().min(1, 'Password wajib diisi.'),
+  recaptchaToken: z.string().optional().default(''),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -989,6 +990,8 @@ export const lembagaProfilSchema = z.object({
   nipKepala: z.string().trim().optional().default(''),
   tahunPelajaranAktif: z.string().trim().min(4, 'Tahun pelajaran wajib dipilih.'),
   semesterAktif: z.enum(['Ganjil', 'Genap']).default('Ganjil'),
+  recaptchaAktif: z.boolean().optional().default(false),
+  recaptchaSiteKey: z.string().trim().optional().default(''),
 });
 
 export type LembagaProfilInput = z.input<typeof lembagaProfilSchema>;

@@ -63,7 +63,7 @@ export function LembagaPengaturanView() {
       fiturMobile: p.fiturMobile,
       recaptchaAktif: p.recaptchaAktif,
       recaptchaSiteKey: p.recaptchaSiteKey,
-      recaptchaSecretKey: '',
+      recaptchaSecretKey: p.recaptchaSecretKey ?? '',
     });
     setSecretConfigured(Boolean(p.recaptchaSecretConfigured));
   }, [pengaturanQuery.data?.pengaturan]);
@@ -75,6 +75,7 @@ export function LembagaPengaturanView() {
       void qc.invalidateQueries({ queryKey: ['admin', 'pengaturan'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'lembaga', 'profil'] });
       void qc.invalidateQueries({ queryKey: ['lembaga', 'profil'] });
+      void qc.invalidateQueries({ queryKey: ['auth', 'config'] });
       // Periode aktif memengaruhi seluruh data Perencanaan, Pelaksanaan, Penilaian, dan Wali Kelas.
       void qc.invalidateQueries({ queryKey: ['admin'] });
       void qc.invalidateQueries({ queryKey: ['siswa'] });
@@ -253,19 +254,16 @@ export function LembagaPengaturanView() {
                   </label>
                   <label className="block space-y-1 text-xs">
                     <span className="font-semibold text-[var(--text-muted)]">
-                      Secret Key reCAPTCHA {secretConfigured ? '(tersimpan)' : '*'}
+                      Secret Key reCAPTCHA *
                     </span>
                     <input
                       required={!secretConfigured}
-                      type="password"
+                      type="text"
                       value={form.recaptchaSecretKey}
                       onChange={(e) => setForm({ ...form, recaptchaSecretKey: e.target.value })}
-                      placeholder={
-                        secretConfigured
-                          ? 'Kosongkan jika tidak ingin mengubah secret key'
-                          : 'Secret key dari Google reCAPTCHA'
-                      }
-                      autoComplete="new-password"
+                      placeholder="Secret key dari Google reCAPTCHA"
+                      autoComplete="off"
+                      spellCheck={false}
                       className="w-full min-h-[42px] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-muted)] px-3 text-sm"
                     />
                   </label>

@@ -37,11 +37,12 @@ class SecurityHeaders
         if (app()->environment('local')) {
             return implode('; ', [
                 "default-src 'self'",
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:* http://127.0.0.1:*",
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:* http://127.0.0.1:* https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
                 "style-src 'self' 'unsafe-inline' http://localhost:* http://127.0.0.1:*",
                 "img-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*",
                 "font-src 'self' data:",
-                "connect-src 'self' ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:*",
+                "connect-src 'self' ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:* https://www.google.com/recaptcha/",
+                "frame-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
                 "worker-src 'self'",
                 "manifest-src 'self'",
                 "object-src 'none'",
@@ -53,11 +54,12 @@ class SecurityHeaders
 
         return implode('; ', [
             "default-src 'self'",
-            "script-src 'self'",
+            "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob: https:",
             "font-src 'self' data:",
-            "connect-src 'self'",
+            "connect-src 'self' https://www.google.com/recaptcha/",
+            "frame-src 'self' https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
             "worker-src 'self'",
             "manifest-src 'self'",
             "object-src 'none'",

@@ -182,6 +182,9 @@ class SecurityHardeningTest extends TestCase
         $this->assertArrayNotHasKey('db', $res->json());
         $csp = (string) $res->headers->get('Content-Security-Policy');
         $this->assertStringContainsString("script-src 'self'", $csp);
+        $this->assertStringContainsString('https://www.google.com/recaptcha/', $csp);
+        $this->assertStringContainsString('https://www.gstatic.com/recaptcha/', $csp);
+        $this->assertStringContainsString('frame-src', $csp);
         $this->assertStringContainsString("frame-ancestors 'none'", $csp);
     }
 }

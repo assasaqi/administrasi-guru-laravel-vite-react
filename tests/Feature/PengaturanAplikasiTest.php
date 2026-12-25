@@ -107,12 +107,12 @@ class PengaturanAplikasiTest extends TestCase
                     'fiturMobile' => true,
                     'recaptchaAktif' => true,
                     'recaptchaSiteKey' => 'site-key-123',
-                    'recaptchaSecretKey' => '',
+                    'recaptchaSecretKey' => 'secret-key-456',
                     'recaptchaSecretConfigured' => true,
                 ],
             ]);
 
-        // Secret key tersimpan terenkripsi di database dan tidak pernah dibocorkan mentah ke API.
+        // Secret key tersimpan terenkripsi di database dan tetap tidak dibocorkan ke endpoint publik.
         $row = DB::table('lembaga_profil')->where('id', 1)->first();
         $this->assertNotSame('secret-key-456', $row->recaptcha_secret_key);
         $this->assertStringStartsWith('v1:', (string) $row->recaptcha_secret_key);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Support\Api;
+use App\Support\RecaptchaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -181,7 +182,7 @@ class LembagaProfilController extends Controller
         }
 
         if ($incomingSecret !== '') {
-            $storedSecret = $this->encryptSecret($incomingSecret);
+            $storedSecret = RecaptchaService::encryptSecret($incomingSecret);
         } elseif ($recaptchaAktif) {
             $storedSecret = $existingSecret;
         } else {
@@ -227,7 +228,9 @@ class LembagaProfilController extends Controller
     private function readPengaturan(): array
     {
         $row = DB::table('lembaga_profil')->where('id', 1)->first();
-        $hasSecret = trim((string) ($row->recaptcha_secret_key ?? '')) !== '';
+        $rawSecret = trim((string) ($row->recaptcha_secret_key ?? ''));
+        $hasSecret = $rawSecret !== '';
+        $plainSecret = $hasSecret ? (RecaptchaService::decryptSecret($rawSecret) ?? '') : '';
 
         return [
             'tahunPelajaranAktif' => (string) ($row->tahun_pelajaran_aktif ?? '2026/2027'),
@@ -236,39 +239,18 @@ class LembagaProfilController extends Controller
             'fiturMobile' => (bool) ($row->fitur_mobile ?? false),
             'recaptchaAktif' => (bool) ($row->recaptcha_aktif ?? false),
             'recaptchaSiteKey' => (string) ($row->recaptcha_site_key ?? ''),
-            // Jangan pernah mengirim secret key mentah ke browser; kirim status keterisian saja.
-            'recaptchaSecretKey' => '',
+            'recaptchaSecretKey' => $plainSecret,
             'recaptchaSecretConfigured' => $hasSecret,
         ];
     }
 
     /**
-     * Enkripsi ringkas AES-256-GCM agar aman di database dan muat di kolom VARCHAR(255).
-     */
-    private function encryptSecret(string $plain): string
-    {
-        $appKey = (string) config('app.key');
-        if ($appKey === '') {
-            throw new \RuntimeException('APP_KEY belum dikonfigurasi.');
-        }
-
-        $key = hash('sha256', $appKey, true);
-        $iv = random_bytes(12);
-        $tag = '';
-        $cipher = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
-        if ($cipher === false) {
-            throw new \RuntimeException('Gagal mengenkripsi kunci rahasia.');
-        }
-
-        return 'v1:'.base64_encode($iv.$tag.$cipher);
-    }
-
-    /**
-     * @return array<string, string>
+     * @return array<string, mixed>
      */
     private function readProfil(): array
     {
         $row = DB::table('lembaga_profil')->where('id', 1)->first();
+        $recaptcha = RecaptchaService::publicConfig($row);
 
         return [
             'namaMadrasah' => (string) ($row->nama_madrasah ?? 'MTs NW Pendem'),
@@ -285,6 +267,8 @@ class LembagaProfilController extends Controller
             'nipKepala' => (string) ($row->nip_kepala ?? ''),
             'tahunPelajaranAktif' => (string) ($row->tahun_pelajaran_aktif ?? '2026/2027'),
             'semesterAktif' => ($row->semester_aktif ?? '') === 'Genap' ? 'Genap' : 'Ganjil',
+            'recaptchaAktif' => $recaptcha['enabled'],
+            'recaptchaSiteKey' => $recaptcha['siteKey'],
         ];
     }
 }

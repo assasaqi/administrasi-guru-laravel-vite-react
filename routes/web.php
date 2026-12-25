@@ -43,6 +43,7 @@ Route::get('/api/health', HealthController::class);
 Route::post('/api/auth/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
 Route::post('/api/auth/logout', [AuthController::class, 'logout']);
 Route::get('/api/auth/me', [AuthController::class, 'me']);
+Route::get('/api/auth/config', [AuthController::class, 'config']);
 
 Route::prefix('api')->middleware(['auth', 'active'])->group(function () {
     Route::post('/auth/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:10,1');

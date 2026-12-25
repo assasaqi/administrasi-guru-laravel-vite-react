@@ -1,0 +1,11 @@
+{
+  "version": "2026.12.25-11",
+  "releasedAt": "25 Desember 2026",
+  "title": "Pembaruan Tersedia",
+  "highlights": [
+    "Pembaruan footer halaman login dengan pemisah ikon panah.",
+    "Tampilan halaman login lebih ringkas dan rapi.",
+    "Kolom jam pada tabel tampil satu baris.",
+    "Pembaruan Kalender Pendidikan dan keamanan login."
+  ]
+}

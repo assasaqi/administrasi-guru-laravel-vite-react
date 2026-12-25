@@ -6,6 +6,8 @@
  * `public/sw.js` hanya aktif di secure context (HTTPS atau localhost), jadi
  * pemanggilan aman diabaikan saat aplikasi diakses lewat HTTP biasa.
  */
+import { SW_UPDATE_EVENT } from './appRelease';
+
 let refreshing = false;
 
 export function initPwa() {
@@ -25,6 +27,20 @@ export function initPwa() {
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((registration) => {
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          window.dispatchEvent(new Event(SW_UPDATE_EVENT));
+        }
+        registration.addEventListener('updatefound', () => {
+          const installing = registration.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              window.dispatchEvent(new Event(SW_UPDATE_EVENT));
+            }
+          });
+        });
+      })
       .catch((error) => {
         console.error('Gagal mendaftarkan service worker:', error);
       });

@@ -3,6 +3,7 @@ import { useEffect, type RefObject } from 'react';
 // `closedby` belum tercantum di tipe React, tetapi didukung Chrome/Firefox.
 // Saat tidak didukung (mis. Safari), `useDialogLightDismiss` menangani light dismiss.
 export const LIGHT_DISMISS_PROPS = { closedby: 'any' } as Record<string, string>;
+export const STRICT_MODAL_PROPS = { closedby: 'none' } as Record<string, string>;
 
 /**
  * Fallback light dismiss untuk `<dialog closedby="any">` pada browser tanpa
